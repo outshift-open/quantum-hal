@@ -4,7 +4,7 @@
 
 module github.com/outshift-open/quantum-hal/sdk/go
 
-go 1.24.0
+go 1.27.0
 
 require (
 	google.golang.org/grpc v1.70.0
