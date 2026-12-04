@@ -368,24 +368,24 @@ enum JobState {
 // Callers use this to decide retry / escalate / stop policy.
 // Vendor-specific detail may be included in error_message alongside this field.
 enum JobErrorCode {
-  JOB_ERROR_UNSPECIFIED = 0;
+  JOB_ERROR_CODE_UNSPECIFIED = 0;
   // Program failed pre-flight validation; do not retry with the same input.
-  JOB_ERROR_VALIDATION  = 1;
+  JOB_ERROR_CODE_VALIDATION  = 1;
   // Execution exceeded the provider's or adapter's time limit; may retry.
-  JOB_ERROR_TIMEOUT     = 2;
+  JOB_ERROR_CODE_TIMEOUT     = 2;
   // Device error during execution (hardware fault, readout failure, etc.).
   // Escalate; do not retry immediately.
-  JOB_ERROR_HARDWARE    = 3;
+  JOB_ERROR_CODE_HARDWARE    = 3;
   // Cost or quota limit exceeded; stop submitting until resolved.
-  JOB_ERROR_BUDGET      = 4;
+  JOB_ERROR_CODE_BUDGET      = 4;
   // Job was cancelled by an operator, provider policy, or the caller.
-  JOB_ERROR_CANCELLED   = 5;
+  JOB_ERROR_CODE_CANCELLED   = 5;
   // Provider-side infrastructure error unrelated to the program or device.
   // Inspect error_message for detail; may retry after backoff.
-  JOB_ERROR_PROVIDER    = 6;
+  JOB_ERROR_CODE_PROVIDER    = 6;
   // Error does not map to any of the above categories.
   // Inspect error_message for vendor-specific detail.
-  JOB_ERROR_UNKNOWN     = 7;
+  JOB_ERROR_CODE_UNKNOWN     = 7;
 }
 
 // ============================================================================
