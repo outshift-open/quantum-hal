@@ -50,7 +50,7 @@ class AdapterQPUServiceStub:
 
     CLOUD QPU    — QPU accessed remotely via a cloud provider's REST API or SDK.
     ON-PREM QPU  — QPU accessed directly over a local network or control bus.
-    EMULATED QPU — Classical simulation of quantum hardware; local or remote.
+    SIMULATED / EMULATED QPU — Classical simulation of quantum hardware; local or remote.
     ============================================================================
 
     """
@@ -168,7 +168,7 @@ class AdapterQPUServiceServicer:
 
     CLOUD QPU    — QPU accessed remotely via a cloud provider's REST API or SDK.
     ON-PREM QPU  — QPU accessed directly over a local network or control bus.
-    EMULATED QPU — Classical simulation of quantum hardware; local or remote.
+    SIMULATED / EMULATED QPU — Classical simulation of quantum hardware; local or remote.
     ============================================================================
 
     """
@@ -197,7 +197,7 @@ class AdapterQPUServiceServicer:
         Adapter implementation notes (non-normative):
         CLOUD QPU    : queries the provider's backend status endpoint.
         ON-PREM QPU  : queries the control electronics / local driver.
-        EMULATED QPU : always returns "UP"; no hardware to query.
+        SIMULATED / EMULATED QPU : always returns "UP"; no hardware to query.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -214,7 +214,7 @@ class AdapterQPUServiceServicer:
         physical serial visible to the caller.
         ON-PREM QPU  : populated from the device's own identity registers.
         serial_number is populated from hardware.
-        EMULATED QPU : populated from static configuration; serial_number is
+        SIMULATED / EMULATED QPU : populated from static configuration; serial_number is
         empty. modality is typically "emulator".
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -233,7 +233,7 @@ class AdapterQPUServiceServicer:
         its own configuration at startup. After Initialize the
         adapter may refresh from the live device if the usable
         qubit set changed during bring-up.
-        EMULATED QPU : served entirely from static in-memory data. No network
+        SIMULATED / EMULATED QPU : served entirely from static in-memory data. No network
         call required. capabilities_version never changes unless
         the adapter is reconfigured.
         """
@@ -258,7 +258,7 @@ class AdapterQPUServiceServicer:
         T1/T2. Data may be a few hours old between calibration windows.
         ON-PREM QPU  : reads from the local calibration store. Can be minutes
         fresh if the device runs continuous calibration.
-        EMULATED QPU : returns UNIMPLEMENTED. No physical noise to characterize.
+        SIMULATED / EMULATED QPU : returns UNIMPLEMENTED. No physical noise to characterize.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -283,7 +283,7 @@ class AdapterQPUServiceServicer:
         long (cooldown check, calibration, self-test); config_json
         may include {"bring_up": {"calibrate": true,
         "wait_for_cooldown": false}}.
-        EMULATED QPU : connection and auth may be omitted for local simulators.
+        SIMULATED / EMULATED QPU : connection and auth may be omitted for local simulators.
         Bring-up is instantaneous (library load / object creation).
         For remote simulation servers, connection.endpoint is used.
         """
@@ -300,7 +300,7 @@ class AdapterQPUServiceServicer:
         stops billing. The adapter confirms the session is closed.
         ON-PREM QPU  : drain and force apply to any locally queued jobs. The
         adapter then parks the hardware in its safe rest state.
-        EMULATED QPU : typically a no-op; releases any in-process simulator
+        SIMULATED / EMULATED QPU : typically a no-op; releases any in-process simulator
         resources. No session to close, no hardware to park.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -319,7 +319,7 @@ class AdapterQPUServiceServicer:
         global queue depth is in status_json if exposed.
         ON-PREM QPU  : state reflects the local control system's lifecycle.
         status_json may include temperature, lock status, etc.
-        EMULATED QPU : state is always READY after Initialize; queue_depth
+        SIMULATED / EMULATED QPU : state is always READY after Initialize; queue_depth
         reflects any in-flight simulation jobs.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -336,7 +336,7 @@ class AdapterQPUServiceServicer:
         and queue control are common where the provider allows it.
         ON-PREM QPU  : supported keys are vendor-specific; hardware setpoint
         changes typically go through Tune instead.
-        EMULATED QPU : primary use is setting or swapping the persistent baseline
+        SIMULATED / EMULATED QPU : primary use is setting or swapping the persistent baseline
         noise model applied to all subsequent jobs (see noise_model
         key in SetConfigRequest.config_json). For transient one-shot
         drift injection mid-run, use TriggerEvent "perturbation".
@@ -351,7 +351,7 @@ class AdapterQPUServiceServicer:
         Automated recovery from a degraded or faulted device state. Returns as
         soon as the sequence is accepted; callers poll GetStatus for the outcome.
         See common.proto.
-        EMULATED QPU : returns UNIMPLEMENTED; emulators do not fault or degrade.
+        SIMULATED / EMULATED QPU : returns UNIMPLEMENTED; emulators do not fault or degrade.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -367,7 +367,7 @@ class AdapterQPUServiceServicer:
         adapters that cannot trigger calibration return UNIMPLEMENTED.
         ON-PREM QPU  : typically supported — config_json carries the action
         ("calibrate", "set_parameter", "reset") and its options.
-        EMULATED QPU : returns UNIMPLEMENTED; emulators have no physical
+        SIMULATED / EMULATED QPU : returns UNIMPLEMENTED; emulators have no physical
         parameters to tune or calibrate.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -393,7 +393,7 @@ class AdapterQPUServiceServicer:
         ON-PREM QPU  : adapter validates against locally known device constraints
         (connectivity, supported gates, timing limits). Estimates
         are derived from calibration data.
-        EMULATED QPU : syntax and capability checks are always supported (no
+        SIMULATED / EMULATED QPU : syntax and capability checks are always supported (no
         hardware constraints). Estimates are fast and cost-free.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -413,7 +413,7 @@ class AdapterQPUServiceServicer:
         ON-PREM QPU  : adapter submits to a local queue or drives hardware
         directly. May be synchronous (results returned inline in
         SubmitJobResponse; job_id empty) or locally queued.
-        EMULATED QPU : typically synchronous. Results returned inline in
+        SIMULATED / EMULATED QPU : typically synchronous. Results returned inline in
         SubmitJobResponse; job_id is empty. Remote emulators may
         behave asynchronously and issue a job_id.
         """
@@ -431,7 +431,7 @@ class AdapterQPUServiceServicer:
         ON-PREM QPU  : adapter queries the local control system. May return
         COMPLETED immediately if SubmitJob was synchronous and
         job_id was not issued.
-        EMULATED QPU : typically not needed — SubmitJob is synchronous and
+        SIMULATED / EMULATED QPU : typically not needed — SubmitJob is synchronous and
         results are already available. Remote emulators that issued
         a job_id support polling.
         """
@@ -450,7 +450,7 @@ class AdapterQPUServiceServicer:
         ON-PREM QPU  : adapter fetches from local storage. If SubmitJob was
         synchronous, results are already in SubmitJobResponse and
         this RPC may return UNIMPLEMENTED.
-        EMULATED QPU : typically not needed — results are inline in
+        SIMULATED / EMULATED QPU : typically not needed — results are inline in
         SubmitJobResponse. Remote emulators support this RPC.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -469,7 +469,7 @@ class AdapterQPUServiceServicer:
         In-flight QPU jobs may not be abortable mid-execution.
         ON-PREM QPU  : depends on control system support. If not supported,
         the adapter returns UNIMPLEMENTED.
-        EMULATED QPU : local synchronous emulators complete before CancelJob
+        SIMULATED / EMULATED QPU : local synchronous emulators complete before CancelJob
         can run; adapter returns the terminal state. Remote
         emulators may support cancellation via a cancel endpoint.
         """
@@ -493,7 +493,7 @@ class AdapterQPUServiceServicer:
         [REQUIRED in payload_json: "ids" — list of job IDs to delete]
         CLOUD QPU    : supported where the provider exposes a delete endpoint.
         ON-PREM QPU  : typically implemented as a local job-log purge.
-        EMULATED QPU : no-op for local emulators (no persistent job store);
+        SIMULATED / EMULATED QPU : no-op for local emulators (no persistent job store);
         remote emulators may implement a purge endpoint.
 
         "perturbation"
@@ -502,7 +502,7 @@ class AdapterQPUServiceServicer:
         calibration degradation event. Distinct from SetConfig noise_model,
         which sets a persistent baseline applied to all subsequent jobs.
         payload_json: {"channel": "depolarizing", "p": 0.01, "qubits": [0,1]}
-        EMULATED QPU only.
+        SIMULATED / EMULATED QPU only.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -624,7 +624,7 @@ class AdapterQPUService:
 
     CLOUD QPU    — QPU accessed remotely via a cloud provider's REST API or SDK.
     ON-PREM QPU  — QPU accessed directly over a local network or control bus.
-    EMULATED QPU — Classical simulation of quantum hardware; local or remote.
+    SIMULATED / EMULATED QPU — Classical simulation of quantum hardware; local or remote.
     ============================================================================
 
     """

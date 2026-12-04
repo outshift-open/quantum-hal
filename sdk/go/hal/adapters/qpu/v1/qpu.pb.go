@@ -1338,7 +1338,7 @@ type SetConfigRequest struct {
 	//     "defaults":  {"program_format": "openqasm3"},
 	//     "noise_model": {
 	//       "type":   "depolarizing" | "thermal_relaxation" | "device" | "none",
-	//           // EMULATED QPU: inject or swap a noise model without reinitializing.
+	//           // SIMULATED / EMULATED QPU: inject or swap a noise model without reinitializing.
 	//           // "device" loads a provider-sourced noise model (e.g. from the
 	//           // last GetCharacterizations snapshot). "none" clears noise.
 	//       "params": {"p": 0.01}
@@ -1715,17 +1715,17 @@ type SubmitJobResponse struct {
 	//   ON-PREM QPU  : may be an empty string if the device has no job-tracking
 	//                 concept and SubmitJob is synchronous. In that case read
 	//                 results from response_json directly.
-	//   EMULATED QPU : empty for local synchronous emulators. Remote emulators
+	//   SIMULATED / EMULATED QPU : empty for local synchronous emulators. Remote emulators
 	//                 may populate a job_id.
 	JobId string `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
 	// State at acceptance time.
 	//   CLOUD QPU    : normally JOB_STATE_QUEUED.
 	//   ON-PREM QPU  : may be JOB_STATE_COMPLETED immediately (synchronous).
-	//   EMULATED QPU : JOB_STATE_COMPLETED immediately (synchronous); results
+	//   SIMULATED / EMULATED QPU : JOB_STATE_COMPLETED immediately (synchronous); results
 	//                 are already in response_json.
 	State   JobState `protobuf:"varint,2,opt,name=state,proto3,enum=hal.adapters.qpu.v1.JobState" json:"state,omitempty"`
 	Message string   `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
-	// For ON-PREM / EMULATED QPU synchronous execution: inline results
+	// For ON-PREM / SIMULATED / EMULATED QPU synchronous execution: inline results
 	// equivalent to what GetJobResult would return (populated when
 	// state=JOB_STATE_COMPLETED at response time). Empty for async cloud
 	// submissions.
@@ -1797,7 +1797,7 @@ type GetJobStatusRequest struct {
 	ProductId string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
 	// [REQUIRED in config_json for CLOUD QPU]: "job_id" (provider-issued job identifier).
 	// May be omitted for ON-PREM QPU if SubmitJob was synchronous.
-	// Not applicable for EMULATED QPU local synchronous execution.
+	// Not applicable for SIMULATED / EMULATED QPU local synchronous execution.
 	// Sample config_json (non-normative):
 	// {
 	//   "job_id": "<value from SubmitJobResponse.job_id>"
@@ -1951,7 +1951,7 @@ type GetJobResultRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	ProductId string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
 	// [REQUIRED in config_json for CLOUD QPU]: "job_id" (provider-issued job identifier).
-	// Not applicable for EMULATED QPU local synchronous execution.
+	// Not applicable for SIMULATED / EMULATED QPU local synchronous execution.
 	// Sample config_json (non-normative):
 	// {
 	//   "job_id":    "<value from SubmitJobResponse.job_id>",
@@ -2036,7 +2036,7 @@ type GetJobResultResponse struct {
 	//     "usage": {
 	//       "cost":             {"amount": 0, "currency": "usd"},
 	//           // Post-run cost from provider's cost endpoint (CLOUD QPU).
-	//           // Omitted for ON-PREM QPU. Always 0 for EMULATED QPU.
+	//           // Omitted for ON-PREM QPU. Always 0 for SIMULATED / EMULATED QPU.
 	//       "quantum_seconds":  0.4
 	//     }
 	//   }

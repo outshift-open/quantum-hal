@@ -63,7 +63,7 @@ type AdapterQPUServiceClient interface {
 	// Adapter implementation notes (non-normative):
 	// CLOUD QPU    : queries the provider's backend status endpoint.
 	// ON-PREM QPU  : queries the control electronics / local driver.
-	// EMULATED QPU : always returns "UP"; no hardware to query.
+	// SIMULATED / EMULATED QPU : always returns "UP"; no hardware to query.
 	ResourceHealthCheck(ctx context.Context, in *v1.ResourceHealthCheckRequest, opts ...grpc.CallOption) (*v1.ResourceHealthCheckResponse, error)
 	// Static identity of the device: serial number, vendor, software version,
 	// qubit count, and technology modality. Read from the device or provider
@@ -75,7 +75,7 @@ type AdapterQPUServiceClient interface {
 	//               physical serial visible to the caller.
 	// ON-PREM QPU  : populated from the device's own identity registers.
 	//               serial_number is populated from hardware.
-	// EMULATED QPU : populated from static configuration; serial_number is
+	// SIMULATED / EMULATED QPU : populated from static configuration; serial_number is
 	//               empty. modality is typically "emulator".
 	GetProductInfo(ctx context.Context, in *GetProductInfoRequest, opts ...grpc.CallOption) (*GetProductInfoResponse, error)
 	// What this QPU can execute: topology, native operations, timing
@@ -89,7 +89,7 @@ type AdapterQPUServiceClient interface {
 	//               its own configuration at startup. After Initialize the
 	//               adapter may refresh from the live device if the usable
 	//               qubit set changed during bring-up.
-	// EMULATED QPU : served entirely from static in-memory data. No network
+	// SIMULATED / EMULATED QPU : served entirely from static in-memory data. No network
 	//               call required. capabilities_version never changes unless
 	//               the adapter is reconfigured.
 	GetCapabilities(ctx context.Context, in *GetCapabilitiesRequest, opts ...grpc.CallOption) (*GetCapabilitiesResponse, error)
@@ -109,7 +109,7 @@ type AdapterQPUServiceClient interface {
 	//               T1/T2. Data may be a few hours old between calibration windows.
 	// ON-PREM QPU  : reads from the local calibration store. Can be minutes
 	//               fresh if the device runs continuous calibration.
-	// EMULATED QPU : returns UNIMPLEMENTED. No physical noise to characterize.
+	// SIMULATED / EMULATED QPU : returns UNIMPLEMENTED. No physical noise to characterize.
 	GetCharacterizations(ctx context.Context, in *GetCharacterizationsRequest, opts ...grpc.CallOption) (*GetCharacterizationsResponse, error)
 	// Brings the QPU from disconnected / idle state to ready:
 	// opens the connection or session, applies operating configuration, and
@@ -127,7 +127,7 @@ type AdapterQPUServiceClient interface {
 	//               long (cooldown check, calibration, self-test); config_json
 	//               may include {"bring_up": {"calibrate": true,
 	//               "wait_for_cooldown": false}}.
-	// EMULATED QPU : connection and auth may be omitted for local simulators.
+	// SIMULATED / EMULATED QPU : connection and auth may be omitted for local simulators.
 	//               Bring-up is instantaneous (library load / object creation).
 	//               For remote simulation servers, connection.endpoint is used.
 	Initialize(ctx context.Context, in *InitializeRequest, opts ...grpc.CallOption) (*InitializeResponse, error)
@@ -139,7 +139,7 @@ type AdapterQPUServiceClient interface {
 	//               stops billing. The adapter confirms the session is closed.
 	// ON-PREM QPU  : drain and force apply to any locally queued jobs. The
 	//               adapter then parks the hardware in its safe rest state.
-	// EMULATED QPU : typically a no-op; releases any in-process simulator
+	// SIMULATED / EMULATED QPU : typically a no-op; releases any in-process simulator
 	//               resources. No session to close, no hardware to park.
 	Deinitialize(ctx context.Context, in *DeinitializeRequest, opts ...grpc.CallOption) (*DeinitializeResponse, error)
 	// Current lifecycle state of the QPU. Poll after Initialize/Deinitialize
@@ -151,7 +151,7 @@ type AdapterQPUServiceClient interface {
 	//               global queue depth is in status_json if exposed.
 	// ON-PREM QPU  : state reflects the local control system's lifecycle.
 	//               status_json may include temperature, lock status, etc.
-	// EMULATED QPU : state is always READY after Initialize; queue_depth
+	// SIMULATED / EMULATED QPU : state is always READY after Initialize; queue_depth
 	//               reflects any in-flight simulation jobs.
 	GetStatus(ctx context.Context, in *GetStatusRequest, opts ...grpc.CallOption) (*GetStatusResponse, error)
 	// Updates the QPU's operating configuration without a full
@@ -163,7 +163,7 @@ type AdapterQPUServiceClient interface {
 	//               and queue control are common where the provider allows it.
 	// ON-PREM QPU  : supported keys are vendor-specific; hardware setpoint
 	//               changes typically go through Tune instead.
-	// EMULATED QPU : primary use is setting or swapping the persistent baseline
+	// SIMULATED / EMULATED QPU : primary use is setting or swapping the persistent baseline
 	//               noise model applied to all subsequent jobs (see noise_model
 	//               key in SetConfigRequest.config_json). For transient one-shot
 	//               drift injection mid-run, use TriggerEvent "perturbation".
@@ -171,7 +171,7 @@ type AdapterQPUServiceClient interface {
 	// Automated recovery from a degraded or faulted device state. Returns as
 	// soon as the sequence is accepted; callers poll GetStatus for the outcome.
 	// See common.proto.
-	// EMULATED QPU : returns UNIMPLEMENTED; emulators do not fault or degrade.
+	// SIMULATED / EMULATED QPU : returns UNIMPLEMENTED; emulators do not fault or degrade.
 	AutoRecover(ctx context.Context, in *v1.AutoRecoverRequest, opts ...grpc.CallOption) (*v1.AutoRecoverResponse, error)
 	// Single targeted adjustment: recalibration, parameter nudge, firmware
 	// reload, or reset. Lighter than AutoRecover and also the way to trigger
@@ -182,7 +182,7 @@ type AdapterQPUServiceClient interface {
 	//               adapters that cannot trigger calibration return UNIMPLEMENTED.
 	// ON-PREM QPU  : typically supported — config_json carries the action
 	//               ("calibrate", "set_parameter", "reset") and its options.
-	// EMULATED QPU : returns UNIMPLEMENTED; emulators have no physical
+	// SIMULATED / EMULATED QPU : returns UNIMPLEMENTED; emulators have no physical
 	//               parameters to tune or calibrate.
 	Tune(ctx context.Context, in *v1.TuneRequest, opts ...grpc.CallOption) (*v1.TuneResponse, error)
 	// Checks without executing whether the given program(s) can run on this
@@ -201,7 +201,7 @@ type AdapterQPUServiceClient interface {
 	// ON-PREM QPU  : adapter validates against locally known device constraints
 	//               (connectivity, supported gates, timing limits). Estimates
 	//               are derived from calibration data.
-	// EMULATED QPU : syntax and capability checks are always supported (no
+	// SIMULATED / EMULATED QPU : syntax and capability checks are always supported (no
 	//               hardware constraints). Estimates are fast and cost-free.
 	ValidateProgram(ctx context.Context, in *ValidateProgramRequest, opts ...grpc.CallOption) (*ValidateProgramResponse, error)
 	// Submits one or more programs as a single job and returns immediately.
@@ -214,7 +214,7 @@ type AdapterQPUServiceClient interface {
 	// ON-PREM QPU  : adapter submits to a local queue or drives hardware
 	//               directly. May be synchronous (results returned inline in
 	//               SubmitJobResponse; job_id empty) or locally queued.
-	// EMULATED QPU : typically synchronous. Results returned inline in
+	// SIMULATED / EMULATED QPU : typically synchronous. Results returned inline in
 	//               SubmitJobResponse; job_id is empty. Remote emulators may
 	//               behave asynchronously and issue a job_id.
 	SubmitJob(ctx context.Context, in *SubmitJobRequest, opts ...grpc.CallOption) (*SubmitJobResponse, error)
@@ -227,7 +227,7 @@ type AdapterQPUServiceClient interface {
 	// ON-PREM QPU  : adapter queries the local control system. May return
 	//               COMPLETED immediately if SubmitJob was synchronous and
 	//               job_id was not issued.
-	// EMULATED QPU : typically not needed — SubmitJob is synchronous and
+	// SIMULATED / EMULATED QPU : typically not needed — SubmitJob is synchronous and
 	//               results are already available. Remote emulators that issued
 	//               a job_id support polling.
 	GetJobStatus(ctx context.Context, in *GetJobStatusRequest, opts ...grpc.CallOption) (*GetJobStatusResponse, error)
@@ -241,7 +241,7 @@ type AdapterQPUServiceClient interface {
 	// ON-PREM QPU  : adapter fetches from local storage. If SubmitJob was
 	//               synchronous, results are already in SubmitJobResponse and
 	//               this RPC may return UNIMPLEMENTED.
-	// EMULATED QPU : typically not needed — results are inline in
+	// SIMULATED / EMULATED QPU : typically not needed — results are inline in
 	//               SubmitJobResponse. Remote emulators support this RPC.
 	GetJobResult(ctx context.Context, in *GetJobResultRequest, opts ...grpc.CallOption) (*GetJobResultResponse, error)
 	// Requests cancellation of a queued or running job.
@@ -255,7 +255,7 @@ type AdapterQPUServiceClient interface {
 	//               In-flight QPU jobs may not be abortable mid-execution.
 	// ON-PREM QPU  : depends on control system support. If not supported,
 	//               the adapter returns UNIMPLEMENTED.
-	// EMULATED QPU : local synchronous emulators complete before CancelJob
+	// SIMULATED / EMULATED QPU : local synchronous emulators complete before CancelJob
 	//               can run; adapter returns the terminal state. Remote
 	//               emulators may support cancellation via a cancel endpoint.
 	CancelJob(ctx context.Context, in *CancelJobRequest, opts ...grpc.CallOption) (*CancelJobResponse, error)
@@ -272,7 +272,7 @@ type AdapterQPUServiceClient interface {
 	//       [REQUIRED in payload_json: "ids" — list of job IDs to delete]
 	//       CLOUD QPU    : supported where the provider exposes a delete endpoint.
 	//       ON-PREM QPU  : typically implemented as a local job-log purge.
-	//       EMULATED QPU : no-op for local emulators (no persistent job store);
+	//       SIMULATED / EMULATED QPU : no-op for local emulators (no persistent job store);
 	//                      remote emulators may implement a purge endpoint.
 	//
 	//   "perturbation"
@@ -281,7 +281,7 @@ type AdapterQPUServiceClient interface {
 	//       calibration degradation event. Distinct from SetConfig noise_model,
 	//       which sets a persistent baseline applied to all subsequent jobs.
 	//       payload_json: {"channel": "depolarizing", "p": 0.01, "qubits": [0,1]}
-	//       EMULATED QPU only.
+	//       SIMULATED / EMULATED QPU only.
 	TriggerEvent(ctx context.Context, in *TriggerEventRequest, opts ...grpc.CallOption) (*TriggerEventResponse, error)
 }
 
@@ -483,7 +483,7 @@ type AdapterQPUServiceServer interface {
 	// Adapter implementation notes (non-normative):
 	// CLOUD QPU    : queries the provider's backend status endpoint.
 	// ON-PREM QPU  : queries the control electronics / local driver.
-	// EMULATED QPU : always returns "UP"; no hardware to query.
+	// SIMULATED / EMULATED QPU : always returns "UP"; no hardware to query.
 	ResourceHealthCheck(context.Context, *v1.ResourceHealthCheckRequest) (*v1.ResourceHealthCheckResponse, error)
 	// Static identity of the device: serial number, vendor, software version,
 	// qubit count, and technology modality. Read from the device or provider
@@ -495,7 +495,7 @@ type AdapterQPUServiceServer interface {
 	//               physical serial visible to the caller.
 	// ON-PREM QPU  : populated from the device's own identity registers.
 	//               serial_number is populated from hardware.
-	// EMULATED QPU : populated from static configuration; serial_number is
+	// SIMULATED / EMULATED QPU : populated from static configuration; serial_number is
 	//               empty. modality is typically "emulator".
 	GetProductInfo(context.Context, *GetProductInfoRequest) (*GetProductInfoResponse, error)
 	// What this QPU can execute: topology, native operations, timing
@@ -509,7 +509,7 @@ type AdapterQPUServiceServer interface {
 	//               its own configuration at startup. After Initialize the
 	//               adapter may refresh from the live device if the usable
 	//               qubit set changed during bring-up.
-	// EMULATED QPU : served entirely from static in-memory data. No network
+	// SIMULATED / EMULATED QPU : served entirely from static in-memory data. No network
 	//               call required. capabilities_version never changes unless
 	//               the adapter is reconfigured.
 	GetCapabilities(context.Context, *GetCapabilitiesRequest) (*GetCapabilitiesResponse, error)
@@ -529,7 +529,7 @@ type AdapterQPUServiceServer interface {
 	//               T1/T2. Data may be a few hours old between calibration windows.
 	// ON-PREM QPU  : reads from the local calibration store. Can be minutes
 	//               fresh if the device runs continuous calibration.
-	// EMULATED QPU : returns UNIMPLEMENTED. No physical noise to characterize.
+	// SIMULATED / EMULATED QPU : returns UNIMPLEMENTED. No physical noise to characterize.
 	GetCharacterizations(context.Context, *GetCharacterizationsRequest) (*GetCharacterizationsResponse, error)
 	// Brings the QPU from disconnected / idle state to ready:
 	// opens the connection or session, applies operating configuration, and
@@ -547,7 +547,7 @@ type AdapterQPUServiceServer interface {
 	//               long (cooldown check, calibration, self-test); config_json
 	//               may include {"bring_up": {"calibrate": true,
 	//               "wait_for_cooldown": false}}.
-	// EMULATED QPU : connection and auth may be omitted for local simulators.
+	// SIMULATED / EMULATED QPU : connection and auth may be omitted for local simulators.
 	//               Bring-up is instantaneous (library load / object creation).
 	//               For remote simulation servers, connection.endpoint is used.
 	Initialize(context.Context, *InitializeRequest) (*InitializeResponse, error)
@@ -559,7 +559,7 @@ type AdapterQPUServiceServer interface {
 	//               stops billing. The adapter confirms the session is closed.
 	// ON-PREM QPU  : drain and force apply to any locally queued jobs. The
 	//               adapter then parks the hardware in its safe rest state.
-	// EMULATED QPU : typically a no-op; releases any in-process simulator
+	// SIMULATED / EMULATED QPU : typically a no-op; releases any in-process simulator
 	//               resources. No session to close, no hardware to park.
 	Deinitialize(context.Context, *DeinitializeRequest) (*DeinitializeResponse, error)
 	// Current lifecycle state of the QPU. Poll after Initialize/Deinitialize
@@ -571,7 +571,7 @@ type AdapterQPUServiceServer interface {
 	//               global queue depth is in status_json if exposed.
 	// ON-PREM QPU  : state reflects the local control system's lifecycle.
 	//               status_json may include temperature, lock status, etc.
-	// EMULATED QPU : state is always READY after Initialize; queue_depth
+	// SIMULATED / EMULATED QPU : state is always READY after Initialize; queue_depth
 	//               reflects any in-flight simulation jobs.
 	GetStatus(context.Context, *GetStatusRequest) (*GetStatusResponse, error)
 	// Updates the QPU's operating configuration without a full
@@ -583,7 +583,7 @@ type AdapterQPUServiceServer interface {
 	//               and queue control are common where the provider allows it.
 	// ON-PREM QPU  : supported keys are vendor-specific; hardware setpoint
 	//               changes typically go through Tune instead.
-	// EMULATED QPU : primary use is setting or swapping the persistent baseline
+	// SIMULATED / EMULATED QPU : primary use is setting or swapping the persistent baseline
 	//               noise model applied to all subsequent jobs (see noise_model
 	//               key in SetConfigRequest.config_json). For transient one-shot
 	//               drift injection mid-run, use TriggerEvent "perturbation".
@@ -591,7 +591,7 @@ type AdapterQPUServiceServer interface {
 	// Automated recovery from a degraded or faulted device state. Returns as
 	// soon as the sequence is accepted; callers poll GetStatus for the outcome.
 	// See common.proto.
-	// EMULATED QPU : returns UNIMPLEMENTED; emulators do not fault or degrade.
+	// SIMULATED / EMULATED QPU : returns UNIMPLEMENTED; emulators do not fault or degrade.
 	AutoRecover(context.Context, *v1.AutoRecoverRequest) (*v1.AutoRecoverResponse, error)
 	// Single targeted adjustment: recalibration, parameter nudge, firmware
 	// reload, or reset. Lighter than AutoRecover and also the way to trigger
@@ -602,7 +602,7 @@ type AdapterQPUServiceServer interface {
 	//               adapters that cannot trigger calibration return UNIMPLEMENTED.
 	// ON-PREM QPU  : typically supported — config_json carries the action
 	//               ("calibrate", "set_parameter", "reset") and its options.
-	// EMULATED QPU : returns UNIMPLEMENTED; emulators have no physical
+	// SIMULATED / EMULATED QPU : returns UNIMPLEMENTED; emulators have no physical
 	//               parameters to tune or calibrate.
 	Tune(context.Context, *v1.TuneRequest) (*v1.TuneResponse, error)
 	// Checks without executing whether the given program(s) can run on this
@@ -621,7 +621,7 @@ type AdapterQPUServiceServer interface {
 	// ON-PREM QPU  : adapter validates against locally known device constraints
 	//               (connectivity, supported gates, timing limits). Estimates
 	//               are derived from calibration data.
-	// EMULATED QPU : syntax and capability checks are always supported (no
+	// SIMULATED / EMULATED QPU : syntax and capability checks are always supported (no
 	//               hardware constraints). Estimates are fast and cost-free.
 	ValidateProgram(context.Context, *ValidateProgramRequest) (*ValidateProgramResponse, error)
 	// Submits one or more programs as a single job and returns immediately.
@@ -634,7 +634,7 @@ type AdapterQPUServiceServer interface {
 	// ON-PREM QPU  : adapter submits to a local queue or drives hardware
 	//               directly. May be synchronous (results returned inline in
 	//               SubmitJobResponse; job_id empty) or locally queued.
-	// EMULATED QPU : typically synchronous. Results returned inline in
+	// SIMULATED / EMULATED QPU : typically synchronous. Results returned inline in
 	//               SubmitJobResponse; job_id is empty. Remote emulators may
 	//               behave asynchronously and issue a job_id.
 	SubmitJob(context.Context, *SubmitJobRequest) (*SubmitJobResponse, error)
@@ -647,7 +647,7 @@ type AdapterQPUServiceServer interface {
 	// ON-PREM QPU  : adapter queries the local control system. May return
 	//               COMPLETED immediately if SubmitJob was synchronous and
 	//               job_id was not issued.
-	// EMULATED QPU : typically not needed — SubmitJob is synchronous and
+	// SIMULATED / EMULATED QPU : typically not needed — SubmitJob is synchronous and
 	//               results are already available. Remote emulators that issued
 	//               a job_id support polling.
 	GetJobStatus(context.Context, *GetJobStatusRequest) (*GetJobStatusResponse, error)
@@ -661,7 +661,7 @@ type AdapterQPUServiceServer interface {
 	// ON-PREM QPU  : adapter fetches from local storage. If SubmitJob was
 	//               synchronous, results are already in SubmitJobResponse and
 	//               this RPC may return UNIMPLEMENTED.
-	// EMULATED QPU : typically not needed — results are inline in
+	// SIMULATED / EMULATED QPU : typically not needed — results are inline in
 	//               SubmitJobResponse. Remote emulators support this RPC.
 	GetJobResult(context.Context, *GetJobResultRequest) (*GetJobResultResponse, error)
 	// Requests cancellation of a queued or running job.
@@ -675,7 +675,7 @@ type AdapterQPUServiceServer interface {
 	//               In-flight QPU jobs may not be abortable mid-execution.
 	// ON-PREM QPU  : depends on control system support. If not supported,
 	//               the adapter returns UNIMPLEMENTED.
-	// EMULATED QPU : local synchronous emulators complete before CancelJob
+	// SIMULATED / EMULATED QPU : local synchronous emulators complete before CancelJob
 	//               can run; adapter returns the terminal state. Remote
 	//               emulators may support cancellation via a cancel endpoint.
 	CancelJob(context.Context, *CancelJobRequest) (*CancelJobResponse, error)
@@ -692,7 +692,7 @@ type AdapterQPUServiceServer interface {
 	//       [REQUIRED in payload_json: "ids" — list of job IDs to delete]
 	//       CLOUD QPU    : supported where the provider exposes a delete endpoint.
 	//       ON-PREM QPU  : typically implemented as a local job-log purge.
-	//       EMULATED QPU : no-op for local emulators (no persistent job store);
+	//       SIMULATED / EMULATED QPU : no-op for local emulators (no persistent job store);
 	//                      remote emulators may implement a purge endpoint.
 	//
 	//   "perturbation"
@@ -701,7 +701,7 @@ type AdapterQPUServiceServer interface {
 	//       calibration degradation event. Distinct from SetConfig noise_model,
 	//       which sets a persistent baseline applied to all subsequent jobs.
 	//       payload_json: {"channel": "depolarizing", "p": 0.01, "qubits": [0,1]}
-	//       EMULATED QPU only.
+	//       SIMULATED / EMULATED QPU only.
 	TriggerEvent(context.Context, *TriggerEventRequest) (*TriggerEventResponse, error)
 	mustEmbedUnimplementedAdapterQPUServiceServer()
 }
