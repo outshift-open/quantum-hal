@@ -33,6 +33,7 @@ class JobState(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     JOB_STATE_FAILED: _ClassVar[JobState]
     JOB_STATE_CANCELLING: _ClassVar[JobState]
     JOB_STATE_CANCELLED: _ClassVar[JobState]
+    JOB_STATE_PARTIAL: _ClassVar[JobState]
 
 class JobErrorCode(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -60,6 +61,7 @@ JOB_STATE_COMPLETED: JobState
 JOB_STATE_FAILED: JobState
 JOB_STATE_CANCELLING: JobState
 JOB_STATE_CANCELLED: JobState
+JOB_STATE_PARTIAL: JobState
 JOB_ERROR_CODE_UNSPECIFIED: JobErrorCode
 JOB_ERROR_CODE_VALIDATION: JobErrorCode
 JOB_ERROR_CODE_TIMEOUT: JobErrorCode
@@ -257,7 +259,7 @@ class ValidateProgramResponse(_message.Message):
     estimate_json: str
     def __init__(self, valid: _Optional[bool] = ..., diagnostics_json: _Optional[str] = ..., estimate_json: _Optional[str] = ...) -> None: ...
 
-class SubmitJobRequest(_message.Message):
+class RunJobRequest(_message.Message):
     __slots__ = ("product_id", "run_id", "programs", "config_json", "resource_type")
     PRODUCT_ID_FIELD_NUMBER: _ClassVar[int]
     RUN_ID_FIELD_NUMBER: _ClassVar[int]
@@ -271,7 +273,7 @@ class SubmitJobRequest(_message.Message):
     resource_type: str
     def __init__(self, product_id: _Optional[str] = ..., run_id: _Optional[str] = ..., programs: _Optional[_Iterable[_Union[Program, _Mapping]]] = ..., config_json: _Optional[str] = ..., resource_type: _Optional[str] = ...) -> None: ...
 
-class SubmitJobResponse(_message.Message):
+class RunJobResponse(_message.Message):
     __slots__ = ("job_id", "state", "message", "response_json")
     JOB_ID_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]

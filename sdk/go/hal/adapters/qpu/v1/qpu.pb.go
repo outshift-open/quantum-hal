@@ -114,14 +114,21 @@ const (
 	JobState_JOB_STATE_QUEUED JobState = 1
 	// Executing on the QPU or simulator.
 	JobState_JOB_STATE_RUNNING JobState = 2
-	// Execution finished; results available via GetJobResult.
+	// All programs in the job completed successfully. Results available via
+	// GetJobResult. GetJobResultResponse.error_code is UNSPECIFIED.
 	JobState_JOB_STATE_COMPLETED JobState = 3
-	// Execution failed; error_code / error_message set.
+	// Every program in the job failed. GetJobResultResponse.error_code is set.
+	// No usable results are available.
 	JobState_JOB_STATE_FAILED JobState = 4
 	// Cancellation requested; not yet confirmed.
 	JobState_JOB_STATE_CANCELLING JobState = 5
 	// Cancellation confirmed by provider.
 	JobState_JOB_STATE_CANCELLED JobState = 6
+	// Some programs succeeded and some failed within a multi-program batch.
+	// GetJobResult returns results for all programs; check each
+	// ProgramResult.error_code individually. The job-level
+	// GetJobResultResponse.error_code is UNSPECIFIED for PARTIAL.
+	JobState_JOB_STATE_PARTIAL JobState = 7
 )
 
 // Enum value maps for JobState.
@@ -134,6 +141,7 @@ var (
 		4: "JOB_STATE_FAILED",
 		5: "JOB_STATE_CANCELLING",
 		6: "JOB_STATE_CANCELLED",
+		7: "JOB_STATE_PARTIAL",
 	}
 	JobState_value = map[string]int32{
 		"JOB_STATE_UNSPECIFIED": 0,
@@ -143,6 +151,7 @@ var (
 		"JOB_STATE_FAILED":      4,
 		"JOB_STATE_CANCELLING":  5,
 		"JOB_STATE_CANCELLED":   6,
+		"JOB_STATE_PARTIAL":     7,
 	}
 )
 
@@ -359,7 +368,7 @@ func (x *Program) GetConfigJson() string {
 // See GetJobResult comment for the recommended result_json shapes.
 type ProgramResult struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Index into SubmitJobRequest.programs (submission order).
+	// Index into RunJobRequest.programs (submission order).
 	ProgramIndex int32  `protobuf:"varint,1,opt,name=program_index,json=programIndex,proto3" json:"program_index,omitempty"`
 	ResultFormat string `protobuf:"bytes,2,opt,name=result_format,json=resultFormat,proto3" json:"result_format,omitempty"`
 	// Inline result as a JSON object. For "counts-json" (recommended shape):
@@ -692,7 +701,7 @@ func (x *GetCapabilitiesRequest) GetResourceType() string {
 
 type GetCapabilitiesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Program formats this QPU accepts in SubmitJob / ValidateProgram.
+	// Program formats this QPU accepts in RunJob / ValidateProgram.
 	// Structured because the scheduler's most critical decision — "can this
 	// QPU run this program?" — depends on format matching.
 	// Examples: "openqasm3", "openqasm2", "qir-base", "native-json".
@@ -965,7 +974,7 @@ type InitializeRequest struct {
 	//     "defaults": {
 	//       "program_format": "openqasm3",
 	//       "readout_mode":   "classified"
-	//         // shots is NOT a default here — it is per-job in SubmitJob.
+	//         // shots is NOT a default here — it is per-job in RunJob.
 	//     },
 	//     "vendor": {}
 	//   }
@@ -1345,7 +1354,7 @@ type SetConfigRequest struct {
 	//           // Model-specific parameters; shape is noise_model.type-dependent.
 	//     },
 	//     "auth":      {"secret_ref": "env://API_KEY_V2"},
-	//         // CLOUD QPU: credential rotation — adapter re-resolves without restart.
+	//         // MANAGED QPU: credential rotation — adapter re-resolves without restart.
 	//     "queue":     {"accepting": false},
 	//         // Stop admitting new jobs ahead of maintenance.
 	//     "vendor":    {}
@@ -1604,7 +1613,7 @@ func (x *ValidateProgramResponse) GetEstimateJson() string {
 
 // Requires the device to be in QPU_STATE_READY or QPU_STATE_RUNNING
 // (queued behind an active job) at the time of submission.
-type SubmitJobRequest struct {
+type RunJobRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	ProductId string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
 	// Scheduler-level run this job belongs to . Lets the controller
@@ -1641,20 +1650,20 @@ type SubmitJobRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SubmitJobRequest) Reset() {
-	*x = SubmitJobRequest{}
+func (x *RunJobRequest) Reset() {
+	*x = RunJobRequest{}
 	mi := &file_hal_adapters_qpu_v1_qpu_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SubmitJobRequest) String() string {
+func (x *RunJobRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SubmitJobRequest) ProtoMessage() {}
+func (*RunJobRequest) ProtoMessage() {}
 
-func (x *SubmitJobRequest) ProtoReflect() protoreflect.Message {
+func (x *RunJobRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_hal_adapters_qpu_v1_qpu_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1666,61 +1675,61 @@ func (x *SubmitJobRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SubmitJobRequest.ProtoReflect.Descriptor instead.
-func (*SubmitJobRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use RunJobRequest.ProtoReflect.Descriptor instead.
+func (*RunJobRequest) Descriptor() ([]byte, []int) {
 	return file_hal_adapters_qpu_v1_qpu_proto_rawDescGZIP(), []int{18}
 }
 
-func (x *SubmitJobRequest) GetProductId() string {
+func (x *RunJobRequest) GetProductId() string {
 	if x != nil {
 		return x.ProductId
 	}
 	return ""
 }
 
-func (x *SubmitJobRequest) GetRunId() string {
+func (x *RunJobRequest) GetRunId() string {
 	if x != nil {
 		return x.RunId
 	}
 	return ""
 }
 
-func (x *SubmitJobRequest) GetPrograms() []*Program {
+func (x *RunJobRequest) GetPrograms() []*Program {
 	if x != nil {
 		return x.Programs
 	}
 	return nil
 }
 
-func (x *SubmitJobRequest) GetConfigJson() string {
+func (x *RunJobRequest) GetConfigJson() string {
 	if x != nil {
 		return x.ConfigJson
 	}
 	return ""
 }
 
-func (x *SubmitJobRequest) GetResourceType() string {
+func (x *RunJobRequest) GetResourceType() string {
 	if x != nil {
 		return x.ResourceType
 	}
 	return ""
 }
 
-type SubmitJobResponse struct {
+type RunJobResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Provider-issued job identifier.
-	//   CLOUD QPU    : populated with a stable UUID or token. The caller must
+	//   MANAGED QPU    : populated with a stable UUID or token. The caller must
 	//                 retain this and pass it as config_json["job_id"] in
 	//                 GetJobStatus / GetJobResult / CancelJob.
-	//   ON-PREM QPU  : may be an empty string if the device has no job-tracking
-	//                 concept and SubmitJob is synchronous. In that case read
+	//   UNMANAGED QPU  : may be an empty string if the device has no job-tracking
+	//                 concept and RunJob is synchronous. In that case read
 	//                 results from response_json directly.
 	//   SIMULATED / EMULATED QPU : empty for local synchronous emulators. Remote emulators
 	//                 may populate a job_id.
 	JobId string `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
 	// State at acceptance time.
-	//   CLOUD QPU    : normally JOB_STATE_QUEUED.
-	//   ON-PREM QPU  : may be JOB_STATE_COMPLETED immediately (synchronous).
+	//   MANAGED QPU    : normally JOB_STATE_QUEUED.
+	//   UNMANAGED QPU  : may be JOB_STATE_COMPLETED immediately (synchronous).
 	//   SIMULATED / EMULATED QPU : JOB_STATE_COMPLETED immediately (synchronous); results
 	//                 are already in response_json.
 	State   JobState `protobuf:"varint,2,opt,name=state,proto3,enum=hal.adapters.qpu.v1.JobState" json:"state,omitempty"`
@@ -1734,20 +1743,20 @@ type SubmitJobResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SubmitJobResponse) Reset() {
-	*x = SubmitJobResponse{}
+func (x *RunJobResponse) Reset() {
+	*x = RunJobResponse{}
 	mi := &file_hal_adapters_qpu_v1_qpu_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SubmitJobResponse) String() string {
+func (x *RunJobResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SubmitJobResponse) ProtoMessage() {}
+func (*RunJobResponse) ProtoMessage() {}
 
-func (x *SubmitJobResponse) ProtoReflect() protoreflect.Message {
+func (x *RunJobResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_hal_adapters_qpu_v1_qpu_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1759,33 +1768,33 @@ func (x *SubmitJobResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SubmitJobResponse.ProtoReflect.Descriptor instead.
-func (*SubmitJobResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use RunJobResponse.ProtoReflect.Descriptor instead.
+func (*RunJobResponse) Descriptor() ([]byte, []int) {
 	return file_hal_adapters_qpu_v1_qpu_proto_rawDescGZIP(), []int{19}
 }
 
-func (x *SubmitJobResponse) GetJobId() string {
+func (x *RunJobResponse) GetJobId() string {
 	if x != nil {
 		return x.JobId
 	}
 	return ""
 }
 
-func (x *SubmitJobResponse) GetState() JobState {
+func (x *RunJobResponse) GetState() JobState {
 	if x != nil {
 		return x.State
 	}
 	return JobState_JOB_STATE_UNSPECIFIED
 }
 
-func (x *SubmitJobResponse) GetMessage() string {
+func (x *RunJobResponse) GetMessage() string {
 	if x != nil {
 		return x.Message
 	}
 	return ""
 }
 
-func (x *SubmitJobResponse) GetResponseJson() string {
+func (x *RunJobResponse) GetResponseJson() string {
 	if x != nil {
 		return x.ResponseJson
 	}
@@ -1795,12 +1804,12 @@ func (x *SubmitJobResponse) GetResponseJson() string {
 type GetJobStatusRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	ProductId string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
-	// [REQUIRED in config_json for CLOUD QPU]: "job_id" (provider-issued job identifier).
-	// May be omitted for ON-PREM QPU if SubmitJob was synchronous.
+	// [REQUIRED in config_json for MANAGED QPU]: "job_id" (provider-issued job identifier).
+	// May be omitted for UNMANAGED QPU if RunJob was synchronous.
 	// Not applicable for SIMULATED / EMULATED QPU local synchronous execution.
 	// Sample config_json (non-normative):
 	// {
-	//   "job_id": "<value from SubmitJobResponse.job_id>"
+	//   "job_id": "<value from RunJobResponse.job_id>"
 	// }
 	ConfigJson    string `protobuf:"bytes,2,opt,name=config_json,json=configJson,proto3" json:"config_json,omitempty"`
 	ResourceType  string `protobuf:"bytes,3,opt,name=resource_type,json=resourceType,proto3" json:"resource_type,omitempty"`
@@ -1950,11 +1959,11 @@ func (x *GetJobStatusResponse) GetStatusJson() string {
 type GetJobResultRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	ProductId string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
-	// [REQUIRED in config_json for CLOUD QPU]: "job_id" (provider-issued job identifier).
+	// [REQUIRED in config_json for MANAGED QPU]: "job_id" (provider-issued job identifier).
 	// Not applicable for SIMULATED / EMULATED QPU local synchronous execution.
 	// Sample config_json (non-normative):
 	// {
-	//   "job_id":    "<value from SubmitJobResponse.job_id>",
+	//   "job_id":    "<value from RunJobResponse.job_id>",
 	//   "include":   ["counts","probabilities","memory","statevector","metadata"],
 	//       // Select result sections. "probabilities" is populated for simulator
 	//       // backends only. "memory" and "statevector" can be megabytes.
@@ -2018,10 +2027,21 @@ func (x *GetJobResultRequest) GetResourceType() string {
 }
 
 type GetJobResultResponse struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	State   JobState               `protobuf:"varint,1,opt,name=state,proto3,enum=hal.adapters.qpu.v1.JobState" json:"state,omitempty"`
-	Results []*ProgramResult       `protobuf:"bytes,2,rep,name=results,proto3" json:"results,omitempty"`
-	// Actionable error category. Populated when state is FAILED or CANCELLED.
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Terminal job state. Callers must check this first:
+	//   JOB_STATE_COMPLETED  : all programs succeeded. results is fully populated.
+	//   JOB_STATE_PARTIAL    : some programs succeeded, some failed. results is
+	//                          fully populated; check ProgramResult.error_code per entry.
+	//   JOB_STATE_FAILED     : all programs failed. error_code / error_message set.
+	//   JOB_STATE_CANCELLED  : job was cancelled before completion.
+	State JobState `protobuf:"varint,1,opt,name=state,proto3,enum=hal.adapters.qpu.v1.JobState" json:"state,omitempty"`
+	// One entry per program in the original batch. Always fully populated for
+	// COMPLETED and PARTIAL states. Check ProgramResult.error_code on each entry
+	// to detect individual program failures (PARTIAL). Empty for FAILED / CANCELLED.
+	Results []*ProgramResult `protobuf:"bytes,2,rep,name=results,proto3" json:"results,omitempty"`
+	// Actionable error category. Populated when state is JOB_STATE_FAILED or
+	// JOB_STATE_CANCELLED. UNSPECIFIED for COMPLETED and PARTIAL (use
+	// ProgramResult.error_code for per-program failures).
 	ErrorCode JobErrorCode `protobuf:"varint,3,opt,name=error_code,json=errorCode,proto3,enum=hal.adapters.qpu.v1.JobErrorCode" json:"error_code,omitempty"`
 	// Human-readable detail; may include the provider's native error identifier.
 	ErrorMessage string `protobuf:"bytes,4,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
@@ -2035,8 +2055,8 @@ type GetJobResultResponse struct {
 	//     "timing":               {"queued_s": 1.2, "running_s": 0.4},
 	//     "usage": {
 	//       "cost":             {"amount": 0, "currency": "usd"},
-	//           // Post-run cost from provider's cost endpoint (CLOUD QPU).
-	//           // Omitted for ON-PREM QPU. Always 0 for SIMULATED / EMULATED QPU.
+	//           // Post-run cost from provider's cost endpoint (MANAGED QPU).
+	//           // Omitted for UNMANAGED QPU. Always 0 for SIMULATED / EMULATED QPU.
 	//       "quantum_seconds":  0.4
 	//     }
 	//   }
@@ -2113,10 +2133,10 @@ func (x *GetJobResultResponse) GetMetadataJson() string {
 type CancelJobRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	ProductId string                 `protobuf:"bytes,1,opt,name=product_id,json=productId,proto3" json:"product_id,omitempty"`
-	// [REQUIRED in config_json for CLOUD QPU]: "job_id" (provider-issued job identifier).
+	// [REQUIRED in config_json for MANAGED QPU]: "job_id" (provider-issued job identifier).
 	// Sample config_json (non-normative):
 	// {
-	//   "job_id": "<value from SubmitJobResponse.job_id>",
+	//   "job_id": "<value from RunJobResponse.job_id>",
 	//   "reason": "operator-initiated"
 	//       // Optional free-text reason, recorded in logs/audit.
 	// }
@@ -2454,16 +2474,16 @@ const file_hal_adapters_qpu_v1_qpu_proto_rawDesc = "" +
 	"\x17ValidateProgramResponse\x12\x14\n" +
 	"\x05valid\x18\x01 \x01(\bR\x05valid\x12)\n" +
 	"\x10diagnostics_json\x18\x02 \x01(\tR\x0fdiagnosticsJson\x12#\n" +
-	"\restimate_json\x18\x03 \x01(\tR\festimateJson\"\xc8\x01\n" +
-	"\x10SubmitJobRequest\x12\x1d\n" +
+	"\restimate_json\x18\x03 \x01(\tR\festimateJson\"\xc5\x01\n" +
+	"\rRunJobRequest\x12\x1d\n" +
 	"\n" +
 	"product_id\x18\x01 \x01(\tR\tproductId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x128\n" +
 	"\bprograms\x18\x03 \x03(\v2\x1c.hal.adapters.qpu.v1.ProgramR\bprograms\x12\x1f\n" +
 	"\vconfig_json\x18\x04 \x01(\tR\n" +
 	"configJson\x12#\n" +
-	"\rresource_type\x18\x05 \x01(\tR\fresourceType\"\x9e\x01\n" +
-	"\x11SubmitJobResponse\x12\x15\n" +
+	"\rresource_type\x18\x05 \x01(\tR\fresourceType\"\x9b\x01\n" +
+	"\x0eRunJobResponse\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x123\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1d.hal.adapters.qpu.v1.JobStateR\x05state\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12#\n" +
@@ -2522,7 +2542,7 @@ const file_hal_adapters_qpu_v1_qpu_proto_rawDesc = "" +
 	"\x11QPU_STATE_RUNNING\x10\x05\x12\x16\n" +
 	"\x12QPU_STATE_DEGRADED\x10\x06\x12\x13\n" +
 	"\x0fQPU_STATE_FAULT\x10\a\x12\x1c\n" +
-	"\x18QPU_STATE_DEINITIALIZING\x10\b*\xb4\x01\n" +
+	"\x18QPU_STATE_DEINITIALIZING\x10\b*\xcb\x01\n" +
 	"\bJobState\x12\x19\n" +
 	"\x15JOB_STATE_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10JOB_STATE_QUEUED\x10\x01\x12\x15\n" +
@@ -2530,7 +2550,8 @@ const file_hal_adapters_qpu_v1_qpu_proto_rawDesc = "" +
 	"\x13JOB_STATE_COMPLETED\x10\x03\x12\x14\n" +
 	"\x10JOB_STATE_FAILED\x10\x04\x12\x18\n" +
 	"\x14JOB_STATE_CANCELLING\x10\x05\x12\x17\n" +
-	"\x13JOB_STATE_CANCELLED\x10\x06*\xf8\x01\n" +
+	"\x13JOB_STATE_CANCELLED\x10\x06\x12\x15\n" +
+	"\x11JOB_STATE_PARTIAL\x10\a*\xf8\x01\n" +
 	"\fJobErrorCode\x12\x1e\n" +
 	"\x1aJOB_ERROR_CODE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19JOB_ERROR_CODE_VALIDATION\x10\x01\x12\x1a\n" +
@@ -2539,7 +2560,7 @@ const file_hal_adapters_qpu_v1_qpu_proto_rawDesc = "" +
 	"\x15JOB_ERROR_CODE_BUDGET\x10\x04\x12\x1c\n" +
 	"\x18JOB_ERROR_CODE_CANCELLED\x10\x05\x12\x1b\n" +
 	"\x17JOB_ERROR_CODE_PROVIDER\x10\x06\x12\x1a\n" +
-	"\x16JOB_ERROR_CODE_UNKNOWN\x10\a2\xdd\r\n" +
+	"\x16JOB_ERROR_CODE_UNKNOWN\x10\a2\xd4\r\n" +
 	"\x11AdapterQPUService\x12f\n" +
 	"\vHealthCheck\x12*.hal.adapters.common.v1.HealthCheckRequest\x1a+.hal.adapters.common.v1.HealthCheckResponse\x12~\n" +
 	"\x13ResourceHealthCheck\x122.hal.adapters.common.v1.ResourceHealthCheckRequest\x1a3.hal.adapters.common.v1.ResourceHealthCheckResponse\x12i\n" +
@@ -2553,8 +2574,8 @@ const file_hal_adapters_qpu_v1_qpu_proto_rawDesc = "" +
 	"\tSetConfig\x12%.hal.adapters.qpu.v1.SetConfigRequest\x1a&.hal.adapters.qpu.v1.SetConfigResponse\x12f\n" +
 	"\vAutoRecover\x12*.hal.adapters.common.v1.AutoRecoverRequest\x1a+.hal.adapters.common.v1.AutoRecoverResponse\x12Q\n" +
 	"\x04Tune\x12#.hal.adapters.common.v1.TuneRequest\x1a$.hal.adapters.common.v1.TuneResponse\x12l\n" +
-	"\x0fValidateProgram\x12+.hal.adapters.qpu.v1.ValidateProgramRequest\x1a,.hal.adapters.qpu.v1.ValidateProgramResponse\x12Z\n" +
-	"\tSubmitJob\x12%.hal.adapters.qpu.v1.SubmitJobRequest\x1a&.hal.adapters.qpu.v1.SubmitJobResponse\x12c\n" +
+	"\x0fValidateProgram\x12+.hal.adapters.qpu.v1.ValidateProgramRequest\x1a,.hal.adapters.qpu.v1.ValidateProgramResponse\x12Q\n" +
+	"\x06RunJob\x12\".hal.adapters.qpu.v1.RunJobRequest\x1a#.hal.adapters.qpu.v1.RunJobResponse\x12c\n" +
 	"\fGetJobStatus\x12(.hal.adapters.qpu.v1.GetJobStatusRequest\x1a).hal.adapters.qpu.v1.GetJobStatusResponse\x12c\n" +
 	"\fGetJobResult\x12(.hal.adapters.qpu.v1.GetJobResultRequest\x1a).hal.adapters.qpu.v1.GetJobResultResponse\x12Z\n" +
 	"\tCancelJob\x12%.hal.adapters.qpu.v1.CancelJobRequest\x1a&.hal.adapters.qpu.v1.CancelJobResponse\x12c\n" +
@@ -2597,8 +2618,8 @@ var file_hal_adapters_qpu_v1_qpu_proto_goTypes = []any{
 	(*SetConfigResponse)(nil),              // 18: hal.adapters.qpu.v1.SetConfigResponse
 	(*ValidateProgramRequest)(nil),         // 19: hal.adapters.qpu.v1.ValidateProgramRequest
 	(*ValidateProgramResponse)(nil),        // 20: hal.adapters.qpu.v1.ValidateProgramResponse
-	(*SubmitJobRequest)(nil),               // 21: hal.adapters.qpu.v1.SubmitJobRequest
-	(*SubmitJobResponse)(nil),              // 22: hal.adapters.qpu.v1.SubmitJobResponse
+	(*RunJobRequest)(nil),                  // 21: hal.adapters.qpu.v1.RunJobRequest
+	(*RunJobResponse)(nil),                 // 22: hal.adapters.qpu.v1.RunJobResponse
 	(*GetJobStatusRequest)(nil),            // 23: hal.adapters.qpu.v1.GetJobStatusRequest
 	(*GetJobStatusResponse)(nil),           // 24: hal.adapters.qpu.v1.GetJobStatusResponse
 	(*GetJobResultRequest)(nil),            // 25: hal.adapters.qpu.v1.GetJobResultRequest
@@ -2620,8 +2641,8 @@ var file_hal_adapters_qpu_v1_qpu_proto_depIdxs = []int32{
 	2,  // 0: hal.adapters.qpu.v1.ProgramResult.error_code:type_name -> hal.adapters.qpu.v1.JobErrorCode
 	0,  // 1: hal.adapters.qpu.v1.GetStatusResponse.state:type_name -> hal.adapters.qpu.v1.QpuState
 	3,  // 2: hal.adapters.qpu.v1.ValidateProgramRequest.programs:type_name -> hal.adapters.qpu.v1.Program
-	3,  // 3: hal.adapters.qpu.v1.SubmitJobRequest.programs:type_name -> hal.adapters.qpu.v1.Program
-	1,  // 4: hal.adapters.qpu.v1.SubmitJobResponse.state:type_name -> hal.adapters.qpu.v1.JobState
+	3,  // 3: hal.adapters.qpu.v1.RunJobRequest.programs:type_name -> hal.adapters.qpu.v1.Program
+	1,  // 4: hal.adapters.qpu.v1.RunJobResponse.state:type_name -> hal.adapters.qpu.v1.JobState
 	1,  // 5: hal.adapters.qpu.v1.GetJobStatusResponse.state:type_name -> hal.adapters.qpu.v1.JobState
 	2,  // 6: hal.adapters.qpu.v1.GetJobStatusResponse.error_code:type_name -> hal.adapters.qpu.v1.JobErrorCode
 	1,  // 7: hal.adapters.qpu.v1.GetJobResultResponse.state:type_name -> hal.adapters.qpu.v1.JobState
@@ -2640,7 +2661,7 @@ var file_hal_adapters_qpu_v1_qpu_proto_depIdxs = []int32{
 	33, // 20: hal.adapters.qpu.v1.AdapterQPUService.AutoRecover:input_type -> hal.adapters.common.v1.AutoRecoverRequest
 	34, // 21: hal.adapters.qpu.v1.AdapterQPUService.Tune:input_type -> hal.adapters.common.v1.TuneRequest
 	19, // 22: hal.adapters.qpu.v1.AdapterQPUService.ValidateProgram:input_type -> hal.adapters.qpu.v1.ValidateProgramRequest
-	21, // 23: hal.adapters.qpu.v1.AdapterQPUService.SubmitJob:input_type -> hal.adapters.qpu.v1.SubmitJobRequest
+	21, // 23: hal.adapters.qpu.v1.AdapterQPUService.RunJob:input_type -> hal.adapters.qpu.v1.RunJobRequest
 	23, // 24: hal.adapters.qpu.v1.AdapterQPUService.GetJobStatus:input_type -> hal.adapters.qpu.v1.GetJobStatusRequest
 	25, // 25: hal.adapters.qpu.v1.AdapterQPUService.GetJobResult:input_type -> hal.adapters.qpu.v1.GetJobResultRequest
 	27, // 26: hal.adapters.qpu.v1.AdapterQPUService.CancelJob:input_type -> hal.adapters.qpu.v1.CancelJobRequest
@@ -2657,7 +2678,7 @@ var file_hal_adapters_qpu_v1_qpu_proto_depIdxs = []int32{
 	37, // 37: hal.adapters.qpu.v1.AdapterQPUService.AutoRecover:output_type -> hal.adapters.common.v1.AutoRecoverResponse
 	38, // 38: hal.adapters.qpu.v1.AdapterQPUService.Tune:output_type -> hal.adapters.common.v1.TuneResponse
 	20, // 39: hal.adapters.qpu.v1.AdapterQPUService.ValidateProgram:output_type -> hal.adapters.qpu.v1.ValidateProgramResponse
-	22, // 40: hal.adapters.qpu.v1.AdapterQPUService.SubmitJob:output_type -> hal.adapters.qpu.v1.SubmitJobResponse
+	22, // 40: hal.adapters.qpu.v1.AdapterQPUService.RunJob:output_type -> hal.adapters.qpu.v1.RunJobResponse
 	24, // 41: hal.adapters.qpu.v1.AdapterQPUService.GetJobStatus:output_type -> hal.adapters.qpu.v1.GetJobStatusResponse
 	26, // 42: hal.adapters.qpu.v1.AdapterQPUService.GetJobResult:output_type -> hal.adapters.qpu.v1.GetJobResultResponse
 	28, // 43: hal.adapters.qpu.v1.AdapterQPUService.CancelJob:output_type -> hal.adapters.qpu.v1.CancelJobResponse
