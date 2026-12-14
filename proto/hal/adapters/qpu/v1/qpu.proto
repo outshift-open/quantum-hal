@@ -1,0 +1,886 @@
+// Copyright 2026 Cisco Systems, Inc. and its affiliates
+//
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package hal.adapters.qpu.v1;
+
+import "hal/adapters/common/v1/common.proto";
+
+// ============================================================================
+// AdapterQPUService — adapter for quantum processing units.
+//
+// Notation used in this file
+// --------------------------
+//  (non-normative)
+//      Informational only. Content marked non-normative — including sample
+//      JSON shapes, suggested field names, and "Adapter implementation notes"
+//      blocks — describes typical or reference behaviour and is NOT part of
+//      the wire contract. Adapter authors may deviate based on the
+//      capabilities and constraints of their target backend. Conformance is
+//      defined solely by the message field definitions and RPC signatures.
+//
+// Below deployment models are supported by the RPC surface; per-RPC comments
+// describe behavioral variance across them. The adapter author is responsible
+// for mapping each RPC to the capabilities and constraints of the target backend.
+//
+// 
+//  MANAGED QPU    — The adapter has no direct hardware access to control the QPU.
+//                    Circuit execution is accessed via a provider's API (REST, SDK, or gRPC) invoked by the adapter,  
+//                    regardless of where the hardware is hosted (provider data center or customer facility).
+//                    Circuit execution lifecycle on QPUs (queuing, scheduling) is owned by the provider's API.
+//  UNMANAGED QPU  — The adapter can control the QPU directly via a QPU driver
+//                    (vendor-supplied or open-source) invoked by the adapter.
+//                    Circuit execution lifecycle on QPUs (queuing, scheduling)
+//                    is owned by the controller, the adapter or the QPU driver; 
+//                    If vendor supported, results may also be returned inline without queuing or async polling.
+//  SIMULATED / EMULATED QPU — Classical simulation of quantum hardware; local or remote.
+//                    No physical hardware. Execution is typically synchronous.
+// ============================================================================
+
+service AdapterQPUService {
+
+  // ── Liveness & discovery ──────────────────────────────────────────────────
+
+  // Liveness of the adapter process itself — never reaches the device.
+  // Returns "UP" unconditionally when the process is alive.
+  // See common.proto.
+  rpc HealthCheck(hal.adapters.common.v1.HealthCheckRequest)
+      returns (hal.adapters.common.v1.HealthCheckResponse);
+
+  // Health of the QPU behind the adapter, as reported by the vendor's own
+  // driver / API.
+  //
+  // Typical message values:
+  //   "INITIALIZE_REQUIRED"  Initialize not yet called for this product_id.
+  //   "UP"                   Device reachable and healthy.
+  //   "DOWN"                 Device unreachable or in a fault state.
+  //   "DEGRADED"             Reachable but partially degraded.
+  //
+  // Adapter implementation notes (non-normative):
+  // MANAGED QPU    : queries the provider's backend status endpoint.
+  // UNMANAGED QPU  : queries the local QPU driver for device reachability.
+  // SIMULATED / EMULATED QPU : always returns "UP"; no hardware to query.
+  rpc ResourceHealthCheck(hal.adapters.common.v1.ResourceHealthCheckRequest)
+      returns (hal.adapters.common.v1.ResourceHealthCheckResponse);
+
+  // Static identity of the device: serial number, vendor, software version,
+  // qubit count, and technology modality. Read from the device or provider
+  // session.
+  //
+  // Adapter implementation notes (non-normative):
+  // MANAGED QPU    : populated from the provider's backend metadata; serial_number typically empty.
+  // UNMANAGED QPU  : populated from hardware identity; serial_number is set.
+  // SIMULATED / EMULATED QPU : populated from static config; serial_number empty, modality "emulator".
+  rpc GetProductInfo(GetProductInfoRequest) returns (GetProductInfoResponse);
+
+  // What this QPU can execute: topology, native operations, timing
+  // constraints, feature flags, limits, accepted program formats.
+  //
+  // Adapter implementation notes (non-normative):
+  // MANAGED QPU    : fetched from the provider's backend descriptor endpoint.
+  // UNMANAGED QPU  : built from the adapter's local device model or the QPU driver's
+  //               device descriptor; may be refreshed after Initialize.
+  // SIMULATED / EMULATED QPU : served from static in-memory configuration.
+  rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse);
+
+  // Time-stamped snapshot of the device's calibration and noise data:
+  // T1/T2 coherence times, gate error rates, readout (SPAM) errors,
+  // gate durations. Changes continuously between calibration cycles.
+  //
+  // Every job result records the calibration_id it ran under so results
+  // remain reproducible.
+  //
+  // OPTIONAL — adapters whose providers do not expose calibration data
+  // (including simulators, which have no physical noise) return UNIMPLEMENTED.
+  //
+  // Adapter implementation notes (non-normative):
+  // MANAGED QPU    : fetched from the provider's characterizations endpoint; data may be hours old.
+  // UNMANAGED QPU  : read from a local calibration store; freshness depends on calibration schedule.
+  // SIMULATED / EMULATED QPU : returns UNIMPLEMENTED.
+  rpc GetCharacterizations(GetCharacterizationsRequest)
+      returns (GetCharacterizationsResponse);
+
+  // ── Lifecycle ─────────────────────────────────────────────────────────────
+
+  // Brings the QPU from disconnected / idle state to ready:
+  // opens the connection or session, applies operating configuration, and
+  // runs device bring-up.
+  //
+  // Returns as soon as the sequence is ACCEPTED. Callers poll GetStatus
+  // until the device reaches a terminal bring-up state (see QpuState).
+  //
+  // Adapter implementation notes (non-normative):
+  // MANAGED QPU    : authenticates with the provider API; bring-up is fast (auth + backend discovery).
+  // UNMANAGED QPU  : connects to the local QPU driver; bring-up may be long (hardware checks,
+  //               calibration). auth typically omitted on trusted local networks.
+  // SIMULATED / EMULATED QPU : instantaneous (library load); connection and auth may be omitted.
+  rpc Initialize(InitializeRequest) returns (InitializeResponse);
+
+  // Orderly shutdown: closes any open session / reservation, releases
+  // leases, and parks or de-energizes control hardware.
+  //
+  // Adapter implementation notes (non-normative):
+  // MANAGED QPU    : terminates the provider session; confirms closure.
+  // UNMANAGED QPU  : drains in-flight sequences; parks hardware to safe idle state.
+  // SIMULATED / EMULATED QPU : typically a no-op; releases in-process simulator resources.
+  rpc Deinitialize(DeinitializeRequest) returns (DeinitializeResponse);
+
+  // ── Status & configuration ────────────────────────────────────────────────
+
+  // Current lifecycle state of the QPU. Poll after Initialize/Deinitialize
+  // and while waiting for bring-up or recovery.
+  //
+  // Adapter implementation notes (non-normative):
+  // MANAGED QPU    : reflects provider-reported status; global queue depth in status_json if exposed.
+  // UNMANAGED QPU  : reflects hardware readiness; status_json may include physical health indicators.
+  // SIMULATED / EMULATED QPU : always READY after Initialize.
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+
+  // Updates the QPU's operating configuration without a full
+  // Initialize/Deinitialize cycle. Merge semantics: only keys present
+  // in config_json are changed; send null to clear a key.
+  //
+  // Adapter implementation notes (non-normative):
+  // MANAGED QPU    : vendor-specific keys; credential rotation and queue control common.
+  // UNMANAGED QPU  : applies runtime parameter changes to hardware; recalibration goes through Tune.
+  // SIMULATED / EMULATED QPU : primary use is setting the persistent noise_model baseline;
+  //               for transient drift injection use TriggerEvent "perturbation".
+  rpc SetConfig(SetConfigRequest) returns (SetConfigResponse);
+
+  // ── Recovery ──────────────────────────────────────────────────────────────
+
+  // Automated recovery from a degraded or faulted device state. Returns as
+  // soon as the sequence is accepted; callers poll GetStatus for the outcome.
+  // See common.proto.
+  // SIMULATED / EMULATED QPU : returns UNIMPLEMENTED; emulators do not fault or degrade.
+  rpc AutoRecover(hal.adapters.common.v1.AutoRecoverRequest)
+      returns (hal.adapters.common.v1.AutoRecoverResponse);
+
+  // Single targeted adjustment: recalibration, parameter nudge, firmware
+  // reload, or reset. Lighter than AutoRecover and also the way to trigger
+  // calibration on a healthy device. See common.proto.
+  //
+  // Adapter implementation notes (non-normative):
+  // MANAGED QPU    : provider typically manages calibration; return UNIMPLEMENTED if not supported.
+  // UNMANAGED QPU  : primary use case — runs a calibration sequence and writes results to local store.
+  // SIMULATED / EMULATED QPU : returns UNIMPLEMENTED.
+  rpc Tune(hal.adapters.common.v1.TuneRequest)
+      returns (hal.adapters.common.v1.TuneResponse);
+
+  // ── Program validation (optional) ────────────────────────────────────────
+
+  // Checks without executing whether the given program(s) can run on this
+  // QPU: syntax, supported operations / format, connectivity, timing and
+  // size limits, estimation of cost and duration. 
+  // Side-effect free; call before RunJob to avoid wasteful
+  // queue submissions.
+  //
+  // OPTIONAL — adapters that cannot validate offline return UNIMPLEMENTED.
+  //
+  // Adapter implementation notes (non-normative):
+  // MANAGED QPU    : calls provider's validation endpoint; return UNIMPLEMENTED if not exposed.
+  // UNMANAGED QPU  : validates against local device model; estimates from calibration data.
+  // SIMULATED / EMULATED QPU : always supported; estimates are fast and cost-free.
+  rpc ValidateProgram(ValidateProgramRequest) returns (ValidateProgramResponse);
+
+  // ── Job control ───────────────────────────────────────────────────────────
+
+  // Submits one or more programs as a single job and returns immediately.
+  // Requires the device to be in a ready or running state (see QpuState).
+  //
+  // Adapter implementation notes (non-normative):
+  // MANAGED QPU    : submits to provider job queue; returns job_id; caller polls asynchronously.
+  // UNMANAGED QPU  : submits via local QPU driver; typically synchronous with results inline and
+  //               empty job_id; async with job_id if the driver has its own queue.
+  // SIMULATED / EMULATED QPU : synchronous; results inline; job_id empty unless remote emulator.
+  rpc RunJob(RunJobRequest) returns (RunJobResponse);
+
+  // Current state of a submitted job: queued / running / terminal, plus
+  // vendor detail. Cheap; designed to be polled.
+  //
+  // Adapter implementation notes (non-normative):
+  // MANAGED QPU    : queries the provider's job status endpoint using job_id.
+  // UNMANAGED QPU  : UNIMPLEMENTED if RunJob is synchronous; supported if driver queues jobs.
+  // SIMULATED / EMULATED QPU : UNIMPLEMENTED for local emulators; supported for remote emulators.
+  rpc GetJobStatus(GetJobStatusRequest) returns (GetJobStatusResponse);
+
+  // Retrieves the outputs of a completed job.
+  // Idempotent — may be called repeatedly while results are retained.
+  //
+  // Adapter implementation notes (non-normative):
+  // MANAGED QPU    : fetches from provider's result endpoint using job_id; TTL is vendor-specific.
+  // UNMANAGED QPU  : UNIMPLEMENTED if RunJob is synchronous; fetches from local store if queued.
+  // SIMULATED / EMULATED QPU : UNIMPLEMENTED for local emulators; supported for remote emulators.
+  rpc GetJobResult(GetJobResultRequest) returns (GetJobResultResponse);
+
+  // Requests cancellation of a queued or running job.
+  // Returns as soon as the cancellation is accepted.
+  // Idempotent for jobs already in a terminal state.
+  //
+  // Adapter implementation notes (non-normative):
+  // MANAGED QPU    : calls provider's cancel endpoint; returns actual terminal state if already done.
+  // UNMANAGED QPU  : UNIMPLEMENTED if RunJob is synchronous; depends on driver abort support if queued.
+  // SIMULATED / EMULATED QPU : local emulators return terminal state; remote emulators may cancel.
+  rpc CancelJob(CancelJobRequest) returns (CancelJobResponse);
+
+  // ── Special actions (optional) ────────────────────────────────────────────
+
+  // Triggers a special adapter-defined action not covered by the RPCs above.
+  // Optional: adapters with no such capability return UNIMPLEMENTED.
+  //
+  // Defined event_type values and their payload_json:
+  //
+  //   "delete_job"
+  //       Permanently removes one or more job records from the provider.
+  //       Cannot be undone. No SDK equivalent for most cloud providers
+  //       — adapter calls the provider's REST delete endpoint directly.
+  //       payload_json: {"ids": ["job-id-1", "job-id-2"]}
+  //       [REQUIRED in payload_json: "ids" — list of job IDs to delete]
+  //       MANAGED QPU    : supported where the provider exposes a delete endpoint.
+  //       UNMANAGED QPU  : typically implemented as a local job-log purge.
+  //       SIMULATED / EMULATED QPU : no-op for local emulators (no persistent job store);
+  //                      remote emulators may implement a purge endpoint.
+  //
+  //   "perturbation"
+  //       Transiently inject a one-shot noise or drift event into an emulated
+  //       device at a specific point mid-run, simulating a hardware drift or
+  //       calibration degradation event. Distinct from SetConfig noise_model,
+  //       which sets a persistent baseline applied to all subsequent jobs.
+  //       payload_json: {"channel": "depolarizing", "p": 0.01, "qubits": [0,1]}
+  //       SIMULATED / EMULATED QPU only.
+  rpc TriggerEvent(TriggerEventRequest) returns (TriggerEventResponse);
+}
+
+// product_id identifies a specific physical or virtual QPU instance managed
+// by this adapter process. A single adapter process may front multiple QPU
+// instances (e.g. several simulator backends or several reserved cloud QPU
+// sessions) distinguished by product_id. It is an opaque string assigned
+// by the controller at registration time; the adapter treats it as a key
+// into its internal device registry.
+//
+// resource_type identifies which onboarded QPU product a request addresses
+// — an opaque identifier, not an enum, because onboarding a new product is
+// a controller-side registration, not a change to this spec. An adapter
+// integrating with the controller sets it to whatever identifier the
+// controller has assigned that product. Omitting it (empty string) is
+// rejected with INVALID_ARGUMENT rather than defaulted.
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+// Lifecycle state of the QPU.
+enum QpuState {
+  QPU_STATE_UNSPECIFIED   = 0;
+  // Reachable / powered but not brought up: no session, not calibrated.
+  // The OFF of the state machine.
+  QPU_STATE_IDLE          = 1;
+  // Connecting, authenticating, loading firmware, verifying cooldown.
+  QPU_STATE_INITIALIZING  = 2;
+  // Running calibration (during bring-up, AutoRecover, Tune, or a
+  // provider-scheduled calibration window). Typically not accepting jobs.
+  QPU_STATE_CALIBRATING   = 3;
+  // Calibrated, session open, accepting jobs.
+  QPU_STATE_READY         = 4;
+  // Executing a job.
+  QPU_STATE_RUNNING       = 5;
+  // Operational but at least one parameter is outside nominal tolerance.
+  // Jobs may still run; schedulers should prefer healthier devices.
+  QPU_STATE_DEGRADED      = 6;
+  // Unrecoverable error; jobs cannot run. Trigger AutoRecover.
+  QPU_STATE_FAULT         = 7;
+  // Orderly shutdown in progress.
+  QPU_STATE_DEINITIALIZING = 8;
+}
+
+// State of an individual job.
+enum JobState {
+  JOB_STATE_UNSPECIFIED = 0;
+  // Accepted by the provider; waiting in queue.
+  JOB_STATE_QUEUED      = 1;
+  // Executing on the QPU or simulator.
+  JOB_STATE_RUNNING     = 2;
+  // All programs in the job completed successfully. Results available via
+  // GetJobResult. GetJobResultResponse.error_code is UNSPECIFIED.
+  JOB_STATE_COMPLETED   = 3;
+  // Every program in the job failed. GetJobResultResponse.error_code is set.
+  // No usable results are available.
+  JOB_STATE_FAILED      = 4;
+  // Cancellation requested; not yet confirmed.
+  JOB_STATE_CANCELLING  = 5;
+  // Cancellation confirmed by provider.
+  JOB_STATE_CANCELLED   = 6;
+  // Some programs succeeded and some failed within a multi-program batch.
+  // GetJobResult returns results for all programs; check each
+  // ProgramResult.error_code individually. The job-level
+  // GetJobResultResponse.error_code is UNSPECIFIED for PARTIAL.
+  JOB_STATE_PARTIAL     = 7;
+}
+
+// Actionable error category for a failed or cancelled job.
+// Callers use this to decide retry / escalate / stop policy.
+// Vendor-specific detail may be included in error_message alongside this field.
+enum JobErrorCode {
+  JOB_ERROR_CODE_UNSPECIFIED = 0;
+  // Program failed pre-flight validation; do not retry with the same input.
+  JOB_ERROR_CODE_VALIDATION  = 1;
+  // Execution exceeded the provider's or adapter's time limit; may retry.
+  JOB_ERROR_CODE_TIMEOUT     = 2;
+  // Device error during execution (hardware fault, readout failure, etc.).
+  // Escalate; do not retry immediately.
+  JOB_ERROR_CODE_HARDWARE    = 3;
+  // Cost or quota limit exceeded; stop submitting until resolved.
+  JOB_ERROR_CODE_BUDGET      = 4;
+  // Job was cancelled by an operator, provider policy, or the caller.
+  JOB_ERROR_CODE_CANCELLED   = 5;
+  // Provider-side infrastructure error unrelated to the program or device.
+  // Inspect error_message for detail; may retry after backoff.
+  JOB_ERROR_CODE_PROVIDER    = 6;
+  // Error does not map to any of the above categories.
+  // Inspect error_message for vendor-specific detail.
+  JOB_ERROR_CODE_UNKNOWN     = 7;
+}
+
+// ============================================================================
+// Shared sub-messages
+// ============================================================================
+
+// One executable program inside a job.
+//
+// format must match an entry in GetCapabilitiesResponse.supported_program_formats.
+// Suggested vocabulary (not exhaustive):
+//   "openqasm3"   OpenQASM 3.0 source (UTF-8). Most cloud and on-prem QPUs
+//                 support this. Adapter parses content bytes as UTF-8 and
+//                 passes it through its SDK/compiler.
+//   "openqasm2"   OpenQASM 2.0 source (UTF-8). Legacy; widely supported.
+//   "qir-base"    QIR Base Profile LLVM bitcode (binary).
+//   "native-json" Vendor-native gate list in JSON (binary or UTF-8).
+//
+// content carries the program as UTF-8 bytes (text formats) or raw binary
+// (QIR, native). Mutually exclusive with content_uri.
+//
+// content_uri is an alternative for programs too large for a gRPC message:
+//   s3://bucket/key,  gs://bucket/object,  https://host/path,  file:///path
+//
+// config_json (all optional):
+//   {
+//     "name":       "bell-state-run-42",   // human-readable label
+//     "shots":      8192,
+//         // Per-program shot override; takes precedence over the job-level
+//         // execution.shots. Use when one program in a batch needs more
+//         // statistical accuracy than the rest.
+//     "parameters": {"theta": 0.5}
+//         // Parameter bindings for parametric programs.
+//   }
+message Program {
+  string format      = 1;
+  bytes  content     = 2;
+  string content_uri = 3;
+  string config_json = 4;
+}
+
+// Result of one program within a completed job.
+//
+// result_format identifies the encoding of result_json:
+//   "counts-json"      Discrete measurement counts + optional probabilities.
+//   "statevector-json" Full statevector (simulators only; large).
+//   "memory-json"      Per-shot bitstrings.
+//
+// See GetJobResult comment for the recommended result_json shapes.
+message ProgramResult {
+  // Index into RunJobRequest.programs (submission order).
+  int32  program_index  = 1;
+  string result_format  = 2;
+  // Inline result as a JSON object. For "counts-json" (recommended shape):
+  //   {"counts": {"00": 512, "11": 498}, "shots": 1024,
+  //    "bit_order": "little_endian",
+  //    "probabilities": {"00": 0.5, "11": 0.5}}
+  // "probabilities" is populated for SIMULATOR backends only.
+  string result_json    = 3;
+  // Per-shot IQ, memory bitstrings, or statevector (can be megabytes).
+  // Prefer result_uri when large.
+  bytes  raw_data       = 4;
+  // Encoding of raw_data: "iq-f32-le", "memory-bitpacked", "npy", etc.
+  string raw_data_format = 5;
+  // URI of a result artifact too large to return inline.
+  string result_uri     = 6;
+  // Per-program error within a COMPLETED batch job. Empty on success.
+  // Uses the same JobErrorCode categories as GetJobStatusResponse.
+  JobErrorCode error_code    = 7;
+  string       error_message = 8;
+}
+
+// ============================================================================
+// Request / Response messages
+// ============================================================================
+
+message GetProductInfoRequest {
+  string product_id    = 1;
+  string resource_type = 2;
+}
+
+// All fields are structured because every QPU, of every modality and
+// deployment model, has these properties and they are always plain scalars.
+message GetProductInfoResponse {
+  // Hardware serial number. Empty string when not applicable (e.g. cloud
+  // simulator backends have no physical serial visible to callers).
+  string serial_number    = 1;
+  // Provider's backend / model identifier (e.g. "emulator", "device-1").
+  // Not to be confused with product_id, which is the adapter's internal
+  // device-instance key.
+  string product_code     = 2;
+  // Firmware, SDK, or driver version string.
+  string software_version = 3;
+  // Vendor / provider name.
+  string vendor           = 4;
+  // Number of addressable physical qubits (or atoms / sites / annealer
+  // variables). Used for coarse scheduler filtering ("does this job fit?").
+  int64  num_qubits       = 5;
+  // Technology label: "trapped_ion", "superconducting", "neutral_atom",
+  // "photonic", "spin", "annealer", "emulator". Free string — new
+  // modalities need no spec change.
+  string modality         = 6;
+}
+
+message GetCapabilitiesRequest {
+  string product_id    = 1;
+  // Optional query narrowing (all keys optional, non-normative):
+  //   {
+  //     "sections": ["topology","operations","timing","features",
+  //                  "limits","program_formats"],
+  //         // Which sections of the capabilities document to return.
+  //         // Omit to return all sections.
+  //     "detail":   "summary" | "full",
+  //         // "summary" returns counts/flags; "full" includes per-qubit detail.
+  //     "qubits":   [0, 1, 5]
+  //         // Filter topology/operations to these qubit indices only.
+  //   }
+  string config_json   = 2;
+  string resource_type = 3;
+}
+
+message GetCapabilitiesResponse {
+  // Program formats this QPU accepts in RunJob / ValidateProgram.
+  // Structured because the scheduler's most critical decision — "can this
+  // QPU run this program?" — depends on format matching.
+  // Examples: "openqasm3", "openqasm2", "qir-base", "native-json".
+  repeated string supported_program_formats = 1;
+  // Opaque token that identifies the capabilities snapshot returned in this
+  // response. Changes when the usable qubit set or supported operations
+  // change (e.g. a qubit is masked, firmware is updated).
+  string capabilities_version = 2;
+  // Full capabilities document. Recommended shape (non-normative):
+  //   {
+  //     "schema_version": "1",
+  //     "modality":       "trapped_ion",
+  //     "qubits": {
+  //       "count":        29,
+  //       "all_to_all":   true,
+  //       "coupling_map": []        // empty = all-to-all; [[0,1],[1,2]] = restricted
+  //     },
+  //     "operations": [
+  //       {"name": "h",   "num_qubits": 1},
+  //       {"name": "cx",  "num_qubits": 2},
+  //       {"name": "measure", "num_qubits": 1}
+  //     ],
+  //     "features": {
+  //       "mid_circuit_measurement": false,
+  //       "conditional_ops":         false,
+  //       "parametric_programs":     false,
+  //       "server_side_compilation": true
+  //     },
+  //     "limits": {
+  //       "max_shots":           1000000,
+  //       "max_programs_per_job": 1,
+  //       "max_circuit_depth":   null
+  //     },
+  //     "program_formats": [
+  //       {"format": "openqasm3", "version": "3.0"},
+  //       {"format": "openqasm2", "version": "2.0"}
+  //     ],
+  //     "vendor": {}
+  //   }
+  string capabilities_json = 3;
+}
+
+message GetCharacterizationsRequest {
+  string product_id    = 1;
+  // Optional filter (all keys optional, non-normative):
+  //   {
+  //     "calibration_id": "cal-2026-11-09T10:00Z",
+  //         // Fetch a specific historical snapshot; omit for latest.
+  //     "as_of":          "2026-11-09T10:00:00Z",
+  //         // Alternative to calibration_id: newest snapshot at/before this time.
+  //     "properties":     ["t1","t2","readout_error","gate_error","frequency"],
+  //         // Subset of properties to return; calibration blobs can be large.
+  //     "qubits":         [0, 1],
+  //     "edges":          [[0, 1]]
+  //   }
+  string config_json   = 2;
+  string resource_type = 3;
+}
+
+message GetCharacterizationsResponse {
+  // Identifier of this calibration snapshot. Recorded in job metadata_json
+  // so a result can be tied to the exact device state it ran under.
+  string calibration_id  = 1;
+  // RFC 3339 UTC timestamp when this snapshot was taken.
+  string calibrated_at   = 2;
+  // Calibration data. Recommended shape (non-normative):
+  //   {
+  //     "qubits": {
+  //       "0": {"t1_us": 120.4, "t2_us": 95.1,
+  //             "readout_error": 0.012, "frequency_ghz": 4.97},
+  //       "1": {"t1_us": 115.0, "t2_us": 88.3, "readout_error": 0.015}
+  //     },
+  //     "operations": {
+  //       "1q": {"name": "sx",  "0":   {"error": 2.1e-4, "duration_ns": 35}},
+  //       "2q": {"name": "cx",  "0-1": {"error": 4.8e-3, "duration_ns": 68}}
+  //     },
+  //     "fidelity": {
+  //       "1q":   {"median": 0.9997},
+  //       "2q":   {"median": 0.9985},
+  //       "spam": {"median": 0.9962}
+  //     },
+  //     "status": {"stale": false, "next_scheduled": "2026-11-09T22:00:00Z"}
+  //   }
+  string calibration_json = 3;
+}
+
+message InitializeRequest {
+  string product_id    = 1;
+  // Connection, auth, access mode, bring-up options, and adapter defaults.
+  // All keys optional unless noted. Leave empty for pre-configured adapters.
+  // Sample config_json (non-normative):
+  //   {
+  //     "connection": {
+  //       "endpoint":  "https://api.example.com/v1",
+  //       "transport": "rest" | "sdk" | "grpc" | "tcp",
+  //       "target":    "simulator" | "backend-name",
+  //           // Which backend / device to connect to.
+  //       "timeout_s": 30
+  //     },
+  //     "auth": {
+  //       "secret_ref": "env://API_KEY",
+  //           // URL naming where the credential lives; adapter resolves it.
+  //           // Supported schemes: env://<VAR>, vault://<path>,
+  //           // k8s-secret://<ns>/<name>#<key>, file:///<path>.
+  //       "account": "my-project"
+  //     },
+  //     "access_mode": "shared" | "dedicated" | "session" | "batch",
+  //     "defaults": {
+  //       "program_format": "openqasm3",
+  //       "readout_mode":   "classified"
+  //         // shots is NOT a default here — it is per-job in RunJob.
+  //     },
+  //     "vendor": {}
+  //   }
+  string config_json   = 2;
+  string resource_type = 3;
+}
+
+message InitializeResponse {
+  // Human-readable bring-up status. Poll GetStatus after Initialize:
+  //   QPU_STATE_READY : bring-up succeeded; device is accepting jobs.
+  //   QPU_STATE_FAULT : bring-up failed; device needs intervention.
+  string message = 1;
+}
+
+message DeinitializeRequest {
+  string product_id    = 1;
+  // Shutdown behaviour options (all optional, non-normative):
+  //   {
+  //     "drain":         true,   // let queued/running jobs finish before stopping
+  //     "force":         false,  // cancel outstanding jobs and shut down immediately
+  //     "close_session": true,   // end any open session or reservation
+  //     "timeout_s":     600
+  //   }
+  string config_json   = 2;
+  string resource_type = 3;
+}
+
+message DeinitializeResponse {
+  string message = 1;
+}
+
+message GetStatusRequest {
+  string product_id    = 1;
+  string resource_type = 2;
+}
+
+message GetStatusResponse {
+  // Current lifecycle state of the QPU.
+  QpuState state          = 1;
+  // Scheduler-level run this device is currently bound to, if any.
+  string   run_id         = 2;
+  float    uptime_seconds = 3;
+  // Number of jobs accepted but not yet terminal (queued + running)
+  // as seen by this adapter. For cloud QPUs this covers only this adapter's
+  // own jobs, not the provider's global queue.
+  int32    queue_depth    = 4;
+  // Vendor-specific status beyond QpuState. Suggested keys (non-normative):
+  //   {
+  //     "accepting":             true,
+  //     "provider_status":       "online",
+  //     "provider_queue_depth":  312,      // global cloud queue if exposed
+  //     "estimated_wait_s":      540,
+  //     "calibration":           {"id": "cal-...", "age_s": 5400},
+  //     "session":               {"id": "sess-abc", "ttl_remaining_s": 2100},
+  //     "temperature_mk":        14.8,     // on-prem cryogenic
+  //     "fault":                 {"code": "READOUT_LOCK_LOST", "detail": "..."}
+  //   }
+  string   status_json    = 5;
+}
+
+message SetConfigRequest {
+  string product_id    = 1;
+  // Runtime-mutable subset of Initialize config_json. Merge semantics:
+  // only keys present are changed; send null to clear a key.
+  // Sample config_json (non-normative):
+  //   {
+  //     "defaults":  {"program_format": "openqasm3"},
+  //     "noise_model": {
+  //       "type":   "depolarizing" | "thermal_relaxation" | "device" | "none",
+  //           // SIMULATED / EMULATED QPU: inject or swap a noise model without reinitializing.
+  //           // "device" loads a provider-sourced noise model (e.g. from the
+  //           // last GetCharacterizations snapshot). "none" clears noise.
+  //       "params": {"p": 0.01}
+  //           // Model-specific parameters; shape is noise_model.type-dependent.
+  //     },
+  //     "auth":      {"secret_ref": "env://API_KEY_V2"},
+  //         // MANAGED QPU: credential rotation — adapter re-resolves without restart.
+  //     "queue":     {"accepting": false},
+  //         // Stop admitting new jobs ahead of maintenance.
+  //     "vendor":    {}
+  //   }
+  string config_json   = 2;
+  string resource_type = 3;
+}
+
+message SetConfigResponse {
+  string message = 1;
+}
+
+message ValidateProgramRequest {
+  string          product_id    = 1;
+  repeated Program programs     = 2;
+  // Validation depth and optional pre-submission estimate (all keys optional, non-normative):
+  //   {
+  //     "level":    "syntax" | "capabilities" | "full",
+  //     "estimate": ["cost", "duration", "queue_time"],
+  //         // Request pre-submission estimates alongside validation.
+  //         // Times in estimate_json are always in SECONDS (adapter normalises
+  //         // provider-native units). "cost" amount is 0 for simulators.
+  //         // Providers that require gate counts accept them under "vendor":
+  //         //   "vendor": {"gates_1q": 1, "gates_2q": 1}
+  //     "execution": {"shots": 500},
+  //     "vendor":    {}
+  //   }
+  string          config_json   = 3;
+  string          resource_type = 4;
+}
+
+message ValidateProgramResponse {
+  // True iff no ERROR-severity diagnostics were produced for any program.
+  bool   valid        = 1;
+  // Error / warning messages per program. Each entry identifies the
+  // program_index, a machine-readable code, and a human-readable message.
+  string diagnostics_json = 2;
+  // Cost / duration / queue-time estimates (when "estimate" was requested).
+  // Suggested shape (non-normative):
+  //   {
+  //     "duration_s":   0.35,   // estimated execution time in SECONDS
+  //     "queue_time_s": 0.10,   // estimated wait in SECONDS
+  //     "cost": {"amount": 0, "currency": "usd"}
+  //         // amount=0 for simulators; normalised from provider-native units.
+  //   }
+  string estimate_json = 3;
+}
+
+// Requires the device to be in QPU_STATE_READY or QPU_STATE_RUNNING
+// (queued behind an active job) at the time of submission.
+message RunJobRequest {
+  string          product_id    = 1;
+  // Scheduler-level run this job belongs to . Lets the controller
+  // correlate jobs across heterogeneous devices in one experimental run.
+  string          run_id        = 2;
+  // The batch: one or more programs executed together. A single program
+  // is a batch of one. Mandatory and non-empty.
+  repeated Program programs     = 3;
+  // Per-job execution parameters (all keys optional unless noted, non-normative):
+  //   {
+  //     "idempotency_key": "run-42-step-7",
+  //         // Retry-safe: if a job with this key was already accepted, the
+  //         // adapter returns the existing job_id rather than creating a duplicate.
+  //     "execution": {
+  //       "shots":          1024,
+  //           // Times each program is executed and measured. Per-job; NOT in
+  //           // Initialize. Optional for some backends (e.g. ideal simulators
+  //           // may return exact probabilities regardless of shots).
+  //       "readout_mode":   "classified" | "kerneled" | "statevector" | "samples",
+  //       "per_shot_memory": false
+  //     },
+  //     "compile": {
+  //       "server_side":        true,
+  //           // true: provider's compiler transpiles. false: adapter submits
+  //           // already-compiled native programs.
+  //       "optimization_level": 1
+  //     },
+  //     "mitigation": {"readout": true, "twirling": true},
+  //     "vendor":     {}
+  //   }
+  string          config_json   = 4;
+  string          resource_type = 5;
+}
+
+message RunJobResponse {
+  // Provider-issued job identifier.
+  //   MANAGED QPU    : populated with a stable UUID or token. The caller must
+  //                 retain this and pass it as config_json["job_id"] in
+  //                 GetJobStatus / GetJobResult / CancelJob.
+  //   UNMANAGED QPU  : may be an empty string if the device has no job-tracking
+  //                 concept and RunJob is synchronous. In that case read
+  //                 results from response_json directly.
+  //   SIMULATED / EMULATED QPU : empty for local synchronous emulators. Remote emulators
+  //                 may populate a job_id.
+  string   job_id  = 1;
+  // State at acceptance time.
+  //   MANAGED QPU    : normally JOB_STATE_QUEUED.
+  //   UNMANAGED QPU  : may be JOB_STATE_COMPLETED immediately (synchronous).
+  //   SIMULATED / EMULATED QPU : JOB_STATE_COMPLETED immediately (synchronous); results
+  //                 are already in response_json.
+  JobState state   = 2;
+  string   message = 3;
+  // For ON-PREM / SIMULATED / EMULATED QPU synchronous execution: inline results
+  // equivalent to what GetJobResult would return (populated when
+  // state=JOB_STATE_COMPLETED at response time). Empty for async cloud
+  // submissions.
+  string   response_json = 4;
+}
+
+message GetJobStatusRequest {
+  string product_id    = 1;
+  // [REQUIRED in config_json for MANAGED QPU]: "job_id" (provider-issued job identifier).
+  // May be omitted for UNMANAGED QPU if RunJob was synchronous.
+  // Not applicable for SIMULATED / EMULATED QPU local synchronous execution.
+  // Sample config_json (non-normative):
+  // {
+  //   "job_id": "<value from RunJobResponse.job_id>"
+  // }
+  string config_json   = 2;
+  string resource_type = 3;
+}
+
+message GetJobStatusResponse {
+  // Current state of the job. State machine:
+  //   QUEUED → RUNNING → COMPLETED
+  //                    → FAILED
+  //                    → CANCELLING → CANCELLED
+  //
+  // Adapter normalises provider SDK states, e.g.:
+  //   "QUEUED"    → JOB_STATE_QUEUED
+  //   "RUNNING"   → JOB_STATE_RUNNING
+  //   "DONE"      → JOB_STATE_COMPLETED
+  //   "CANCELLED" → JOB_STATE_CANCELLED
+  //   "ERROR"     → JOB_STATE_FAILED
+  JobState state         = 1;
+  // Actionable error category. Populated when state is FAILED or CANCELLED.
+  JobErrorCode error_code    = 2;
+  // Human-readable detail; may include the provider's native error identifier.
+  string       error_message = 3;
+  // Vendor-specific job detail. Suggested keys (non-normative):
+  //   {
+  //     "queue_position":    3,
+  //     "estimated_start_s": 120,
+  //     "provider_job_id":   "abc-123",
+  //     "shots_completed":   512
+  //   }
+  string   status_json   = 4;
+}
+
+message GetJobResultRequest {
+  string product_id    = 1;
+  // [REQUIRED in config_json for MANAGED QPU]: "job_id" (provider-issued job identifier).
+  // Not applicable for SIMULATED / EMULATED QPU local synchronous execution.
+  // Sample config_json (non-normative):
+  // {
+  //   "job_id":    "<value from RunJobResponse.job_id>",
+  //   "include":   ["counts","probabilities","memory","statevector","metadata"],
+  //       // Select result sections. "probabilities" is populated for simulator
+  //       // backends only. "memory" and "statevector" can be megabytes.
+  //   "bit_order": "little_endian" | "big_endian"
+  // }
+  string config_json   = 2;
+  string resource_type = 3;
+}
+
+message GetJobResultResponse {
+  // Terminal job state. Callers must check this first:
+  //   JOB_STATE_COMPLETED  : all programs succeeded. results is fully populated.
+  //   JOB_STATE_PARTIAL    : some programs succeeded, some failed. results is
+  //                          fully populated; check ProgramResult.error_code per entry.
+  //   JOB_STATE_FAILED     : all programs failed. error_code / error_message set.
+  //   JOB_STATE_CANCELLED  : job was cancelled before completion.
+  JobState              state          = 1;
+  // One entry per program in the original batch. Always fully populated for
+  // COMPLETED and PARTIAL states. Check ProgramResult.error_code on each entry
+  // to detect individual program failures (PARTIAL). Empty for FAILED / CANCELLED.
+  repeated ProgramResult results       = 2;
+  // Actionable error category. Populated when state is JOB_STATE_FAILED or
+  // JOB_STATE_CANCELLED. UNSPECIFIED for COMPLETED and PARTIAL (use
+  // ProgramResult.error_code for per-program failures).
+  JobErrorCode           error_code    = 3;
+  // Human-readable detail; may include the provider's native error identifier.
+  string                 error_message = 4;
+  // Provenance and cost (suggested shape, non-normative):
+  //   {
+  //     "calibration_id":       "cal-2026-11-09T10:00Z",
+  //     "backend":              "device-1",
+  //     "software_version":     "1.0.0",
+  //     "shots_executed":       1024,
+  //     "physical_qubits_used": [0, 1],
+  //     "timing":               {"queued_s": 1.2, "running_s": 0.4},
+  //     "usage": {
+  //       "cost":             {"amount": 0, "currency": "usd"},
+  //           // Post-run cost from provider's cost endpoint (MANAGED QPU).
+  //           // Omitted for UNMANAGED QPU. Always 0 for SIMULATED / EMULATED QPU.
+  //       "quantum_seconds":  0.4
+  //     }
+  //   }
+  string                 metadata_json = 5;
+}
+
+message CancelJobRequest {
+  string product_id    = 1;
+  // [REQUIRED in config_json for MANAGED QPU]: "job_id" (provider-issued job identifier).
+  // Sample config_json (non-normative):
+  // {
+  //   "job_id": "<value from RunJobResponse.job_id>",
+  //   "reason": "operator-initiated"
+  //       // Optional free-text reason, recorded in logs/audit.
+  // }
+  string config_json   = 2;
+  string resource_type = 3;
+}
+
+message CancelJobResponse {
+  JobState state   = 1;
+  string   message = 2;
+}
+
+// event_type names which adapter-defined action to trigger.
+// payload_json carries the action's parameters.
+// See TriggerEvent RPC comment for defined event_type values.
+message TriggerEventRequest {
+  string product_id    = 1;
+  string run_id        = 2;
+  string event_type    = 3;
+  string payload_json  = 4;
+  string resource_type = 5;
+}
+
+message TriggerEventResponse {
+  string message = 1;
+}
