@@ -1,0 +1,243 @@
+// Copyright 2026 Cisco Systems, Inc. and its affiliates
+//
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package hal.adapters.detector.v1;
+
+import "hal/adapters/common/v1/common.proto";
+
+// ============================================================================
+// AdapterDetectorService — adapter for single-photon detector devices used
+// in quantum experiments: APD (Avalanche Photodiode), SNSPD (Superconducting
+// Nanowire Single-Photon Detector), PMT (Photomultiplier Tube), TES
+// (Transition Edge Sensor), and similar photon-counting instruments.
+//
+// A detector converts an arriving photon into an electrical pulse. It does
+// not timestamp or count pulses — that is the role of a time-tagger. The
+// detector feeds its pulse output into a time-tagger input channel, and the
+// two together enable photon correlation, QKD, entanglement distribution,
+// and quantum state readout experiments.
+//
+// Device model
+// ------------
+// This service manages the detector device itself — not the photon source or
+// external gating signal, which are connected and configured out-of-band.
+// Initialize runs the device's stabilization sequence (e.g. thermal cooling
+// for APDs, cryogenic cooldown for SNSPDs and TES detectors) before the
+// detector is ready for use.
+//
+// Notation used in this file
+// --------------------------
+//  (non-normative)
+//      Informational only. Content marked non-normative describes typical or
+//      reference behaviour and is NOT part of the wire contract. Adapter
+//      authors may deviate based on the capabilities and constraints of their
+//      target backend. Conformance is defined solely by the message field
+//      definitions and RPC signatures.
+// ============================================================================
+
+service AdapterDetectorService {
+
+  // ── Liveness & discovery ──────────────────────────────────────────────────
+
+  // Liveness of the adapter process itself — never reaches the device.
+  // Returns "UP" unconditionally when the process is alive. See common.proto.
+  rpc HealthCheck(hal.adapters.common.v1.HealthCheckRequest)
+      returns (hal.adapters.common.v1.HealthCheckResponse);
+
+  // Health of the detector device behind the adapter. See common.proto.
+  //
+  // Typical message values:
+  //   "INITIALIZE_REQUIRED"  Initialize not yet called for this product_id.
+  //   "UP"                   Device reachable and ready.
+  //   "DOWN"                 Device unreachable or in a fault state.
+  //   "DEGRADED"             Reachable but partially degraded.
+  rpc ResourceHealthCheck(hal.adapters.common.v1.ResourceHealthCheckRequest)
+      returns (hal.adapters.common.v1.ResourceHealthCheckResponse);
+
+  // Static identity of the device.
+  rpc GetProductInfo(GetProductInfoRequest) returns (GetProductInfoResponse);
+
+  // Discovers the device's configurable parameter space.
+  rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse);
+
+  // ── Lifecycle ─────────────────────────────────────────────────────────────
+
+  // Connects to the device and waits for the stabilization sequence to complete.
+  rpc Initialize(InitializeRequest) returns (InitializeResponse);
+
+  // Closes the adapter's session with the device.
+  rpc Deinitialize(DeinitializeRequest) returns (DeinitializeResponse);
+
+  // ── Status & configuration ─────────────────────────────────────────────────
+
+  // Gets the current lifecycle state of the device.
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+
+  // Reads the current device configuration.
+  rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
+
+  // Updates one or more configuration parameters on the device.
+  rpc SetConfig(SetConfigRequest) returns (SetConfigResponse);
+
+  // ── Recovery ──────────────────────────────────────────────────────────────
+
+  // Automated recovery from a DEGRADED or FAULT state. See common.proto.
+  // Adapters without fine-grained control return UNIMPLEMENTED.
+  rpc AutoRecover(hal.adapters.common.v1.AutoRecoverRequest)
+      returns (hal.adapters.common.v1.AutoRecoverResponse);
+
+  // ── Special actions (optional) ────────────────────────────────────────────
+
+  // Triggers a special adapter-defined action not covered by the RPCs above.
+  // Optional: adapters with no such capability return UNIMPLEMENTED.
+  rpc TriggerEvent(TriggerEventRequest) returns (TriggerEventResponse);
+}
+
+// product_id identifies a specific physical detector instance managed by this
+// adapter process. A single adapter process may front multiple devices
+// distinguished by product_id. It is an opaque string assigned by the controller.
+// resource_type identifies which onboarded device product a request addresses
+// — an opaque identifier assigned by the controller at product registration,
+// not an enum. Omitting it (empty string) is rejected with INVALID_ARGUMENT.
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+// Lifecycle state of the detector device.
+enum DetectorState {
+  DETECTOR_STATE_UNSPECIFIED  = 0;
+  // Reachable but not yet initialized; no active session.
+  DETECTOR_STATE_IDLE         = 1;
+  // Device stabilization in progress (e.g. thermal or cryogenic cooldown);
+  // not yet ready to detect.
+  DETECTOR_STATE_INITIALIZING = 2;
+  // Stabilized and ready to detect photons.
+  DETECTOR_STATE_READY        = 3;
+  // Operational but at least one parameter is outside nominal tolerance.
+  DETECTOR_STATE_DEGRADED     = 4;
+  // Unrecoverable error; device cannot operate.
+  // Trigger AutoRecover or investigate hardware.
+  DETECTOR_STATE_FAULT        = 5;
+}
+
+// ============================================================================
+// Request / Response messages
+// ============================================================================
+
+message GetProductInfoRequest {
+  string product_id    = 1;
+  string resource_type = 2;
+}
+
+message GetProductInfoResponse {
+  string serial_number    = 1;
+  string product_code     = 2;
+  string software_version = 3;
+  string vendor           = 4;
+  // Additional device-specific detail; structure is adapter-defined.
+  string info_json        = 5;
+}
+
+message GetCapabilitiesRequest {
+  string product_id    = 1;
+  string resource_type = 2;
+  string config_json   = 3;
+}
+
+message GetCapabilitiesResponse {
+  string capabilities_version = 1;
+  // What the device can do — allowed ranges and options, not current values
+  // (current values are returned by GetConfig). Suggested shape (non-normative,
+  // based on APD behaviour; field names and structure differ for other detector
+  // types such as SNSPD, PMT, and TES):
+  //   {
+  //     "operating_modes":    ["gated", "free-running"],
+  //         // Supported detection modes; fixed by hardware model.
+  //     "efficiency_levels":  [10, 15, 20, 25, 30, 35],
+  //         // Discrete efficiency steps (%) accepted by SetConfig.
+  //     "deadtime_range_ns":  {"min": 100, "max": 80000, "step": 100},
+  //         // Deadtime bounds and resolution accepted by SetConfig.
+  //     "output_formats":     ["LVTTL", "NIM"]
+  //         // Output pulse formats selectable via SetConfig.
+  //   }
+  string capabilities_json    = 2;
+}
+
+message InitializeRequest {
+  string product_id    = 1;
+  // Bring-up options; structure is adapter-defined.
+  string config_json   = 2;
+  string resource_type = 3;
+}
+
+message InitializeResponse {
+  // Human-readable bring-up outcome for logging and audit. Non-empty string.
+  string message = 1;
+}
+
+message DeinitializeRequest {
+  string product_id    = 1;
+  // Shutdown options; structure is adapter-defined.
+  string config_json   = 2;
+  string resource_type = 3;
+}
+
+message DeinitializeResponse {
+  string message = 1;
+}
+
+message GetStatusRequest {
+  string product_id    = 1;
+  string resource_type = 2;
+}
+
+message GetStatusResponse {
+  // Current lifecycle state of the detector.
+  DetectorState state  = 1;
+  float uptime_seconds = 2;
+  // Device-specific status detail beyond DetectorState; structure is adapter-defined.
+  string status_json   = 3;
+}
+
+message GetConfigRequest {
+  string product_id    = 1;
+  string resource_type = 2;
+}
+
+message GetConfigResponse {
+  // Device configuration. Common configurable parameters across detector types
+  // include detection efficiency and deadtime; consult the device's
+  // programming documentation for the full parameter set and field names.
+  string config_json = 1;
+}
+
+message SetConfigRequest {
+  string product_id    = 1;
+  // Runtime-mutable configuration parameters. Common parameters across
+  // detector types include detection efficiency and deadtime; consult the
+  // device's programming documentation for supported field names.
+  string config_json   = 2;
+  string resource_type = 3;
+}
+
+message SetConfigResponse {
+  string message = 1;
+}
+
+message TriggerEventRequest {
+  string product_id    = 1;
+  // Adapter-defined action identifier. Suggested values (non-normative):
+  //   "reboot" — gracefully reboot the device.
+  string event_type    = 2;
+  // Adapter-defined action parameters. May be empty.
+  string payload_json  = 3;
+  string resource_type = 4;
+}
+
+message TriggerEventResponse {
+  string message = 1;
+}
