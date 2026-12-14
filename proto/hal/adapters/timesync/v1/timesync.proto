@@ -1,0 +1,359 @@
+// Copyright 2026 Cisco Systems, Inc. and its affiliates
+//
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package hal.adapters.timesync.v1;
+
+import "hal/adapters/common/v1/common.proto";
+
+// ============================================================================
+// AdapterTimeSyncService — adapter for time-synchronization devices:
+// PTP (Precision Time Protocol, IEEE 1588 — https://standards.ieee.org/ieee/1588)
+// Grandmasters, Boundary Clocks, and time-distribution appliances.
+// Precise timing is required to coordinate qubit control pulses, synchronize
+// distributed QPU nodes, and align quantum sensor arrays.
+//
+// Device model
+// ------------
+// This service manages the time-sync device itself — not the upstream
+// reference that feeds it. The upstream reference (e.g. a GNSS antenna,
+// atomic oscillator, or fiber timing signal) is physically connected to
+// the device and pre-configured out-of-band; the adapter does not control it.
+//
+// Initialize selects the device's operational role (grandmaster, boundary
+// clock, or slave) and applies timing parameters. GetOffset reports how
+// accurately the device is tracking its upstream reference. When operating
+// as a grandmaster or boundary clock, the device itself becomes the time
+// reference for all downstream consumers (QPU control electronics, etc.).
+//
+// Notation used in this file
+// --------------------------
+//  (non-normative)
+//      Informational only. Content marked non-normative — including sample
+//      JSON shapes, suggested field names, and "Adapter implementation notes"
+//      blocks — describes typical or reference behaviour and is NOT part of
+//      the wire contract. Adapter authors may deviate based on the
+//      capabilities and constraints of their target backend. Conformance is
+//      defined solely by the message field definitions and RPC signatures.
+// ============================================================================
+
+service AdapterTimeSyncService {
+
+  // ── Liveness & discovery ──────────────────────────────────────────────────
+
+  // Liveness of the adapter process itself — never reaches the device.
+  // Returns "UP" unconditionally when the process is alive. See common.proto.
+  rpc HealthCheck(hal.adapters.common.v1.HealthCheckRequest)
+      returns (hal.adapters.common.v1.HealthCheckResponse);
+
+  // Health of the time-sync device behind the adapter. See common.proto;
+  // the result may be informed by the device's current TimeSyncState.
+  //
+  // Typical message values:
+  //   "INITIALIZE_REQUIRED"  Initialize not yet called for this product_id.
+  //   "UP"                   Device reachable and healthy.
+  //   "DOWN"                 Device unreachable or in a fault state.
+  //   "DEGRADED"             Reachable but partially degraded.
+  rpc ResourceHealthCheck(hal.adapters.common.v1.ResourceHealthCheckRequest) returns (hal.adapters.common.v1.ResourceHealthCheckResponse);
+
+  // Static identity of the device and the time-distribution protocols it supports.
+  rpc GetProductInfo(GetProductInfoRequest) returns (GetProductInfoResponse);
+
+  // Discovers the device's configurable parameter space
+  rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse);
+
+  // ── Lifecycle ─────────────────────────────────────────────────────────────
+
+  // Authenticates with the device and runs the bring-up sequence if required. 
+  rpc Initialize(InitializeRequest) returns (InitializeResponse);
+
+  // Closes the adapter's session with the device and restores the device to its saved baseline configuration if required.
+  rpc Deinitialize(DeinitializeRequest) returns (DeinitializeResponse);
+
+  // ── Status & configuration ─────────────────────────────────────────────────
+
+  // Gets the current lifecycle and synchronization state of the device.
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+
+  // Reads the current device configuration.
+  rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
+
+  // Updates one or more configuration parameters on the device.
+  rpc SetConfig(SetConfigRequest) returns (SetConfigResponse);
+
+  // ── Synchronization ───────────────────────────────────────────────────────
+
+  // Returns the current time offset between the device and the reference
+  // configured during Initialize, normalized to nanoseconds. This is the
+  // primary accuracy metric for a time-sync device.
+  rpc GetOffset(GetOffsetRequest) returns (GetOffsetResponse);
+
+  // ── Recovery ──────────────────────────────────────────────────────────────
+
+  // Automated recovery from a DEGRADED or FAULT state. The adapter attempts
+  // whatever vendor-specific remediation is available (re-lock, re-survey,
+  // servo restart). Returns as soon as the sequence is accepted; callers poll
+  // GetStatus for the outcome. adapters without fine-grained control return
+  // UNIMPLEMENTED. See common.proto.
+  rpc AutoRecover(hal.adapters.common.v1.AutoRecoverRequest)
+      returns (hal.adapters.common.v1.AutoRecoverResponse);
+
+  // Single targeted adjustment: adjust delay compensation, update oscillator
+  // discipline parameters, or reload firmware. Lighter than AutoRecover;
+  // adapters without fine-grained control return UNIMPLEMENTED. See common.proto.
+  rpc Tune(hal.adapters.common.v1.TuneRequest)
+      returns (hal.adapters.common.v1.TuneResponse);
+
+  // ── Special actions (optional) ────────────────────────────────────────────
+
+  // Triggers a special adapter-defined action not covered by the RPCs above.
+  // Optional: adapters with no such capability return UNIMPLEMENTED.
+  rpc TriggerEvent(TriggerEventRequest) returns (TriggerEventResponse);
+}
+
+// product_id identifies a specific physical time-sync device instance managed
+// by this adapter process. A single adapter process may front multiple devices
+// distinguished by product_id. It is an opaque string assigned by the controller.
+// resource_type identifies which onboarded device product a request addresses
+// — an opaque identifier assigned by the controller at product registration,
+// not an enum. Omitting it (empty string) is rejected with INVALID_ARGUMENT.
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+// Lifecycle and synchronization state of the time-sync device.
+enum TimeSyncState {
+  TIME_SYNC_STATE_UNSPECIFIED  = 0;
+  // Reachable but not yet initialized; no active session or profile applied.
+  TIME_SYNC_STATE_IDLE         = 1;
+  // Connecting, authenticating, applying profile; not yet locked.
+  TIME_SYNC_STATE_INITIALIZING = 2;
+  // Profile applied; device is actively acquiring lock to its reference.
+  // Servo is running but offset is not yet within tolerance.
+  TIME_SYNC_STATE_LOCKING      = 3;
+  // Locked to the selected reference; distributing accurate time.
+  TIME_SYNC_STATE_LOCKED       = 4;
+  // Reference lost; device is coasting on its internal oscillator.
+  // Accuracy degrades over time; duration depends on oscillator quality.
+  TIME_SYNC_STATE_HOLDOVER     = 5;
+  // Operational but at least one parameter is outside nominal tolerance
+  // (e.g. offset above alert threshold, degraded oscillator lock).
+  TIME_SYNC_STATE_DEGRADED     = 6;
+  // Unrecoverable error; device cannot distribute accurate time.
+  // Trigger AutoRecover or investigate hardware.
+  TIME_SYNC_STATE_FAULT        = 7;
+}
+
+// Validity of an offset measurement.
+enum OffsetValidity {
+  OFFSET_VALIDITY_UNSPECIFIED = 0;
+  // Measurement is current and the device is locked to its reference.
+  OFFSET_VALIDITY_VALID       = 1;
+  // Device is in holdover; offset is estimated from oscillator drift model.
+  OFFSET_VALIDITY_ESTIMATED   = 2;
+  // Device cannot measure offset (not locked, no reference available).
+  OFFSET_VALIDITY_INVALID     = 3;
+}
+
+// ============================================================================
+// Request / Response messages
+// ============================================================================
+
+message GetProductInfoRequest {
+  string product_id    = 1;
+  string resource_type = 2;
+}
+
+message GetProductInfoResponse {
+  string serial_number    = 1;
+  string product_code     = 2;
+  string software_version = 3;
+  string vendor           = 4;
+  // Additional device-specific detail. Suggested keys (non-normative):
+  //   {
+  //     "hardware_revision": "2.1",
+  //     "oscillator_type":   "OCXO" | "TCXO" | "Rubidium" | "Caesium",
+  //     "protocols": ["ieee1588-ha", "g.8275.1", "ntp", "synce", "pps-out"]
+  //         // Supported time-distribution protocols; values use the defining
+  //         // standard's document number (e.g. "g.8275.1", "c37.238", "ntp").
+  //         // Fixed per hardware model; populated from the device's datasheet.
+  //   }
+  string info_json = 5;
+}
+
+message GetCapabilitiesRequest {
+  string product_id    = 1;
+  string resource_type = 2;
+  // Optional section filter; omit to return all sections (non-normative):
+  //   {
+  //     "sections": ["profiles","ptp_profiles","parameters"]
+  //   }
+  // The response includes a capabilities_version token; callers may cache
+  // the result and re-call only when that token changes (e.g. after firmware
+  // upgrade or profile reconfiguration).
+  string config_json = 3;
+}
+
+message GetCapabilitiesResponse {
+  string capabilities_version = 1;
+  // Full capabilities document. Recommended shape (non-normative):
+  //   {
+  //     "profiles": [
+  //       {"name": "grandmaster",    "description": "Primary time source; distributes time downstream"},
+  //       {"name": "boundary-clock", "description": "Relay; slave upstream, grandmaster downstream"},
+  //       {"name": "slave",          "description": "Receives time from an upstream grandmaster"}
+  //     ],
+  //     "ptp_profiles_supported": [
+  //       "ieee1588-default","ieee1588-ha","g.8275.1","c37.238"
+  //     ],
+  //     "parameters": {
+  //       "sync_rate_log2":     {"min": -7, "max": 0, "default": -6},
+  //       "announce_rate_log2": {"min": -3, "max": 4, "default": 1},
+  //       "delay_mechanism":    {"values": ["E2E","P2P"]}
+  //     }
+  //   }
+  string capabilities_json = 2;
+}
+
+message InitializeRequest {
+  string product_id    = 1;
+  // Bring-up options. Sample config_json (non-normative):
+  //   {
+  //     "profile": "grandmaster"
+  //         // Optional. Operational role to apply on bring-up; must match a
+  //         // name in GetCapabilities profiles[]. If omitted, the device
+  //         // brings up with its current saved configuration.
+  //   }
+  string config_json   = 2;
+  string resource_type = 3;
+}
+
+message InitializeResponse {
+  // Human-readable bring-up outcome for logging and audit. Non-empty string.
+  string message = 1;
+}
+
+message DeinitializeRequest {
+  string product_id    = 1;
+  // Shutdown options (non-normative):
+  //   {
+  //     "restore_baseline": true
+  //         // Restore saved baseline config before closing session.
+  //         // Management-network settings are always preserved.
+  //   }
+  string config_json   = 2;
+  string resource_type = 3;
+}
+
+message DeinitializeResponse {
+  string message = 1;
+}
+
+message GetStatusRequest {
+  string product_id    = 1;
+  string resource_type = 2;
+}
+
+message GetStatusResponse {
+  // Current synchronization lifecycle state.
+  TimeSyncState state  = 1;
+  float uptime_seconds = 2;
+  // Device-specific status beyond TimeSyncState. Suggested keys (non-normative):
+  //   {
+  //     "alerts": [
+  //       {"level": "WARNING", "code": "OFFSET_EXCEEDED",
+  //        "message": "Offset 123 ns exceeds 100 ns threshold"}
+  //     ]
+  //         // Active device alerts; structure is adapter-defined.
+  //   }
+  string status_json = 3;
+}
+
+message GetConfigRequest {
+  string product_id    = 1;
+  string resource_type = 2;
+}
+
+message GetConfigResponse {
+  // Device configuration. Suggested shape (non-normative):
+  //   {
+  //     "profile":            "grandmaster",
+  //         // Active operational role; set via Initialize.
+  //     "ptp_profile":        "ieee1588-ha",
+  //         // Active PTP wire profile; set via Initialize.
+  //     "sync_rate_log2":     0,
+  //         // How often the device sends time-update messages to downstream
+  //         // consumers (log2 messages/s); governed by the active ptp_profile.
+  //     "announce_rate_log2": 1,
+  //         // How often the device advertises its clock quality for source
+  //         // selection by downstream devices (log2 messages/s); governed
+  //         // by the active ptp_profile.
+  //     "clock_class":        6,
+  //         // Clock class advertised on the wire; auto-managed by the device
+  //         // based on lock state.
+  //     "clock_accuracy":     "0x21",
+  //         // Clock accuracy code advertised on the wire; auto-managed based
+  //         // on oscillator type and lock state.
+  //   }
+  string config_json = 1;
+}
+
+message SetConfigRequest {
+  string product_id    = 1;
+  // Runtime-mutable configuration parameters. Sample config_json (non-normative):
+  //   {
+  //     "sync_rate_log2":     -7,
+  //         // How often the device sends time-update messages to downstream
+  //         // consumers (log2 messages/s); governed by the active ptp_profile.
+  //     "announce_rate_log2": 1,
+  //         // How often the device advertises its clock quality for source
+  //         // selection by downstream devices (log2 messages/s); governed
+  //         // by the active ptp_profile.
+  //   }
+  string config_json   = 2;
+  string resource_type = 3;
+}
+
+message SetConfigResponse {
+  string message = 1;
+}
+
+message GetOffsetRequest {
+  string product_id    = 1;
+  string resource_type = 2;
+}
+
+message GetOffsetResponse {
+  // Current time error between the device and its selected reference.
+  // Positive = device is ahead of reference; negative = device is behind.
+  // Unit: nanoseconds. Adapter normalises provider-native units (s, ps, etc.).
+  double offset_ns     = 1;
+  // RFC 3339 UTC timestamp of this measurement.
+  string measured_at   = 2;
+  // Validity of the measurement.
+  OffsetValidity validity = 3;
+  // Additional offset metrics. Suggested keys (non-normative):
+  //   {
+  //     "mean_path_delay_ns": 450.0
+  //         // PTP mean path delay to grandmaster.
+  //   }
+  string metrics_json  = 4;
+}
+
+message TriggerEventRequest {
+  string product_id    = 1;
+  // Adapter-defined action identifier as supported by devices. Suggested values (non-normative):
+  //   "reboot"      — gracefully reboot the device.
+  //   "save_config" — persist the running configuration to flash.
+  string event_type    = 2;
+  // Adapter-defined action parameters (non-normative). May be empty.
+  string payload_json  = 3;
+  string resource_type = 4;
+}
+
+message TriggerEventResponse {
+  string message = 1;
+}
