@@ -7,6 +7,7 @@ syntax = "proto3";
 package hal.adapters.switch.v1;
 
 import "hal/adapters/common/v1/common.proto";
+import "hal/adapters/common/v1/capability.proto";
 
 service AdapterSwitchService {
   // --- Liveness & discovery ---
@@ -23,6 +24,37 @@ service AdapterSwitchService {
   // vendor, firmware/software version, and the switch matrix size(s) it
   // exposes.
   rpc GetProductInfo(GetProductInfoRequest) returns (GetProductInfoResponse);
+
+  // Discovers the device's capability space:
+  // hardware specifications (specs),
+  // SetConfig parameter constraints (configs),
+  // feature flags (features),
+  // fine-grained tuning parameters (tune), and
+  // software-triggerable actions (trigger).
+  // Callable before Initialize. See hal/adapters/common/v1/capability.proto.
+  //
+  // Non-normative capabilities.specs shape (1×2 MEMS optical switch):
+  //   {
+  //     "vendor":                       "<vendor>",
+  //     "model":                        "<model>",
+  //     "port_count":                   2,
+  //     "matrix_size":                  [1, 2],
+  //     "switch_type":                  "mems",
+  //     "max_simultaneous_connections": 1,
+  //     "operating_modes": [{"name": "bar"}, {"name": "cross"}]
+  //   }
+  // Non-normative capabilities.features entries:
+  //   []  // no discrete feature flags for this device type
+  // Non-normative capabilities.configs entries:
+  //   [{"name": "routing_mode", "type": "enum", "values": ["bar", "cross"]}]
+  // Non-normative capabilities.tune entries:
+  //   []  // no fine-grained tuning parameters for this device type
+  // Non-normative capabilities.trigger entries:
+  //   [
+  //     {"name": "home", "type": "enum", "values": ["bar"],
+  //      "description": "Re-home the MEMS mirror to the bar port without a full Initialize"}
+  //   ]
+  rpc GetCapabilities(hal.adapters.common.v1.GetCapabilitiesRequest) returns (hal.adapters.common.v1.GetCapabilitiesResponse);
 
   // --- Lifecycle ---
 

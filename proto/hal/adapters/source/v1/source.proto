@@ -7,6 +7,7 @@ syntax = "proto3";
 package hal.adapters.source.v1;
 
 import "hal/adapters/common/v1/common.proto";
+import "hal/adapters/common/v1/capability.proto";
 
 service AdapterSourceService {
   // --- Liveness & discovery ---
@@ -22,6 +23,44 @@ service AdapterSourceService {
   // Static identity of the hardware behind the adapter: serial number,
   // vendor, firmware/software version.
   rpc GetProductInfo(GetProductInfoRequest) returns (GetProductInfoResponse);
+
+  // Discovers the device's capability space:
+  // hardware specifications (specs),
+  // SetConfig parameter constraints (configs),
+  // feature flags (features),
+  // fine-grained tuning parameters (tune), and
+  // software-triggerable actions (trigger).
+  // Callable before Initialize. See hal/adapters/common/v1/capability.proto.
+  //
+  // Non-normative capabilities.specs shape (photonic entanglement source):
+  //   {
+  //     "vendor":            "<vendor>",
+  //     "model":             "<model>",
+  //     "wavelength_nm":     1550,
+  //     "entanglement_type": "polarization",
+  //     "source_technology": "algaas_mrr"
+  //   }
+  // Non-normative capabilities.features entries:
+  //   [
+  //     {"name": "entanglement_types", "type": "string_list",
+  //      "items": ["polarization"]}
+  //   ]
+  // Non-normative capabilities.configs entries:
+  //   [
+  //     {"name": "pump_power_mw",   "type": "number", "min": 0,  "max": 100, "unit": "mW"},
+  //     {"name": "temp_setpoint_c", "type": "number", "min": 18, "max": 26,  "unit": "°C"}
+  //   ]
+  // Non-normative capabilities.tune entries:
+  //   [
+  //     {"name": "pump_power_mw", "type": "number", "min": 0, "max": 100, "unit": "mW",
+  //      "description": "Fine pump-power nudge applied mid-emission without reinitializing"}
+  //   ]
+  // Non-normative capabilities.trigger entries:
+  //   [
+  //     {"name": "relock", "type": "enum", "values": ["resonance"],
+  //      "description": "Re-runs the resonance-lock sweep without a full Initialize"}
+  //   ]
+  rpc GetCapabilities(hal.adapters.common.v1.GetCapabilitiesRequest) returns (hal.adapters.common.v1.GetCapabilitiesResponse);
 
   // --- Lifecycle ---
 

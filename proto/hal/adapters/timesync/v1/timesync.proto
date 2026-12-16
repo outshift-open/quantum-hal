@@ -7,6 +7,7 @@ syntax = "proto3";
 package hal.adapters.timesync.v1;
 
 import "hal/adapters/common/v1/common.proto";
+import "hal/adapters/common/v1/capability.proto";
 
 // ============================================================================
 // AdapterTimeSyncService — adapter for time-synchronization devices:
@@ -61,8 +62,38 @@ service AdapterTimeSyncService {
   // Static identity of the device and the time-distribution protocols it supports.
   rpc GetProductInfo(GetProductInfoRequest) returns (GetProductInfoResponse);
 
-  // Discovers the device's configurable parameter space
-  rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse);
+  // Discovers the device's capability space: 
+  // hardware specifications (specs), 
+  // SetConfig parameter constraints (configs),
+  // feature flags (features), 
+  // fine-grained tuning parameters (tune), and
+  // software-triggerable actions (trigger).
+  // Callable before Initialize. See hal/adapters/common/v1/capability.proto.
+  //
+  // Non-normative capabilities.specs shape (PTP grandmaster):
+  //   {
+  //     "vendor":                 "<vendor>",
+  //     "model":                  "<model>",
+  //     "oscillator_type":        "OCXO",
+  //     "ptp_profiles_supported": ["ieee1588-ha", "g.8275.1", "c37.238"],
+  //     "operating_modes":        [{"name": "grandmaster"}, {"name": "boundary"}, {"name": "slave"}]
+  //   }
+  // Non-normative capabilities.features entries:
+  //   []  // no discrete feature flags for this device type
+  // Non-normative capabilities.configs entries:
+  //   [
+  //     {"name": "sync_rate_log2",     "type": "number", "min": -7, "max": 1},
+  //     {"name": "announce_rate_log2", "type": "number", "min": -3, "max": 1},
+  //     {"name": "delay_mechanism",    "type": "enum",   "values": ["E2E", "P2P"]}
+  //   ]
+  // Non-normative capabilities.tune entries:
+  //   [
+  //     {"name": "phase_offset_ns", "type": "number", "min": -1000, "max": 1000, "unit": "ns",
+  //      "description": "One-shot phase adjustment applied without restarting the servo loop"}
+  //   ]
+  // Non-normative capabilities.trigger entries:
+  //   []  // no software-triggerable actions for this device type
+  rpc GetCapabilities(hal.adapters.common.v1.GetCapabilitiesRequest) returns (hal.adapters.common.v1.GetCapabilitiesResponse);
 
   // ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -182,40 +213,6 @@ message GetProductInfoResponse {
   //         // Fixed per hardware model; populated from the device's datasheet.
   //   }
   string info_json = 5;
-}
-
-message GetCapabilitiesRequest {
-  string product_id    = 1;
-  string resource_type = 2;
-  // Optional section filter; omit to return all sections (non-normative):
-  //   {
-  //     "sections": ["profiles","ptp_profiles","parameters"]
-  //   }
-  // The response includes a capabilities_version token; callers may cache
-  // the result and re-call only when that token changes (e.g. after firmware
-  // upgrade or profile reconfiguration).
-  string config_json = 3;
-}
-
-message GetCapabilitiesResponse {
-  string capabilities_version = 1;
-  // Full capabilities document. Recommended shape (non-normative):
-  //   {
-  //     "profiles": [
-  //       {"name": "grandmaster",    "description": "Primary time source; distributes time downstream"},
-  //       {"name": "boundary-clock", "description": "Relay; slave upstream, grandmaster downstream"},
-  //       {"name": "slave",          "description": "Receives time from an upstream grandmaster"}
-  //     ],
-  //     "ptp_profiles_supported": [
-  //       "ieee1588-default","ieee1588-ha","g.8275.1","c37.238"
-  //     ],
-  //     "parameters": {
-  //       "sync_rate_log2":     {"min": -7, "max": 0, "default": -6},
-  //       "announce_rate_log2": {"min": -3, "max": 4, "default": 1},
-  //       "delay_mechanism":    {"values": ["E2E","P2P"]}
-  //     }
-  //   }
-  string capabilities_json = 2;
 }
 
 message InitializeRequest {

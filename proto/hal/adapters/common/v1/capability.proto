@@ -1,0 +1,204 @@
+// Copyright 2026 Cisco Systems, Inc. and its affiliates
+//
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package hal.adapters.common.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// ============================================================================
+// Shared GetCapabilities request / response — imported by every adapter proto.
+//
+// Every adapter service defines:
+//   rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse);
+//
+// and imports this file instead of declaring its own request/response shapes.
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// Request
+// ---------------------------------------------------------------------------
+
+// GetCapabilitiesRequest is identical across all adapter types.
+// Callable before Initialize — no active session is required.
+message GetCapabilitiesRequest {
+  // Identifies the physical device instance within the adapter process.
+  string product_id    = 1;
+  // Routes the request to the correct onboarded product.
+  // Rejected with INVALID_ARGUMENT if empty.
+  string resource_type = 2;
+  // Optional section filter. Names match CapabilitiesBody field names:
+  //   "specs", "features", "configs", "tune", "trigger"
+  // Empty (omitted) means return all sections.
+  // Adapters that do not support filtering return the full document.
+  repeated string sections = 3;
+}
+
+// ---------------------------------------------------------------------------
+// Response
+// ---------------------------------------------------------------------------
+
+// GetCapabilitiesResponse is identical across all adapter types.
+// Two fields are always required: capabilities_version and capabilities.
+// metadata is required and must carry adapter name at minimum.
+message GetCapabilitiesResponse {
+  // [required] Opaque cache key. Changes when firmware, licensed features,
+  // or hardware configuration change.
+  string           capabilities_version = 1;
+
+  // [required] Typed capability body — hardware specs, adapter features,
+  // and the parameter spaces for SetConfig, Tune, and Trigger.
+  CapabilitiesBody capabilities         = 2;
+
+  // [required] Adapter identity.
+  // Must carry at minimum a name. All other sub-fields are optional.
+  AdapterMetadata  metadata             = 3;
+}
+
+// ---------------------------------------------------------------------------
+// CapabilitiesBody
+// ---------------------------------------------------------------------------
+
+// Callers read configs/tune/trigger from GetCapabilities first to discover
+// which keys and value constraints are valid before constructing the payloads for 
+// SetConfig, Tune, and Trigger for the respective device type RPC.
+message CapabilitiesBody {
+  // [required] Hardware-immutable properties — set by firmware or datasheet;
+  // SetConfig cannot change these.
+  google.protobuf.Struct            specs    = 1;
+
+  // Adapter-provided capabilities not in specs and not settable via SetConfig.
+  // Absent and [] are both valid — absent means no adapter capabilities.
+  repeated CapabilitiesFeatureEntry features = 2;
+
+  // Parameter space for SetConfig. Each entry describes one accepted field.
+  // Absent and [] are both valid — absent means nothing is configurable.
+  repeated CapabilitiesConfigEntry  configs  = 3;
+
+  // Parameter space for Tune. Same schema as configs.
+  // Absent and [] are both valid — absent means no tunable parameters.
+  repeated CapabilitiesConfigEntry  tune     = 4;
+
+  // Parameter space for Trigger. Same schema as configs.
+  // Absent and [] are both valid — absent means no trigger parameters.
+  repeated CapabilitiesConfigEntry  trigger  = 5;
+}
+
+// ---------------------------------------------------------------------------
+// CapabilitiesFeatureEntry
+// ---------------------------------------------------------------------------
+
+// Describes adapter-provided capability for the device requested by the caller (read-only, not settable).
+message CapabilitiesFeatureEntry {
+  // [required] Machine-readable feature name.
+  // e.g. "mid_circuit_measurement", "measurement_types", "program_formats"
+  string name        = 1;
+
+  // [required] indicates the data type (bool, string_list, object_list) of the feature value 
+  string type        = 2;
+
+  // These fields are populated based on the type. 
+  // if type="bool", set to true if the feature is enabled, false otherwise.
+  bool                      enabled     = 3; 
+  // if type="string_list", set to the list of supported string values.
+  repeated string           items       = 4; 
+  // if type="object_list", set to the list of supported objects.
+  google.protobuf.ListValue objects     = 5; 
+
+  // Human-readable explanation. Include when name alone is not self-explanatory.
+  string description = 6;
+}
+
+// ---------------------------------------------------------------------------
+// CapabilitiesConfigEntry
+// ---------------------------------------------------------------------------
+
+// Describes a parameter accepted by SetConfig, Tune, or Trigger.
+// name and type are required. All constraint fields are optional.
+// Callers read configs/tune/trigger from GetCapabilities first to discover
+// which keys and value constraints are valid before constructing those payloads.
+message CapabilitiesConfigEntry {
+  // [required] Field name as it appears in config_json.
+  // name is the exact JSON key the caller must use in the corresponding RPC:
+  //
+  //   configs entries → SetConfigRequest.config_json
+  //       The JSON object sent to SetConfig must use these exact key names.
+  //       Example: {"deadtime_ns": 5000, "output_format": "tttr"}
+  //
+  string name          = 1;
+
+  // [required] Declares the kind of value this parameter accepts.
+  // The caller reads type first to know which constraint fields apply:
+  //
+  //   type = "number"
+  //     The parameter accepts a numeric value (int or float — config_json
+  //     is free-form so the distinction does not matter at the wire level).
+  //     Read: min, max, step, unit.
+  //     Example: {"name": "deadtime_ns", "type": "number",
+  //               "min": 1000, "max": 50000, "unit": "ns"}
+  //
+  //   type = "enum"
+  //     The parameter accepts one value from a fixed set of strings.
+  //     Read: values (the allowed strings).
+  //     Example: {"name": "output_format", "type": "enum",
+  //               "values": ["tttr", "counter"]}
+  //
+  //   type = "bool"
+  //     The parameter accepts true or false. No extra constraint fields apply.
+  //     Example: {"name": "gating_enabled", "type": "bool",
+  //               "default_value": "false"}
+  //
+  // type is required so the caller knows which constraint fields to read
+  // and can validate the value before sending it in config_json.
+  string type          = 2;
+
+  double          min           = 3; // type="number": lower bound; omit if no lower bound
+  double          max           = 4; // type="number": upper bound; omit if no upper bound
+  double          step          = 5; // type="number": increment granularity; omit if continuous
+  repeated string values        = 6; // type="enum":   exhaustive list of accepted string values
+  string          default_value = 7; // value applied when the param is omitted from config_json
+  string          unit          = 8; // SI unit label — e.g. "ns", "mW", "°C", "μA"
+  string          description   = 9; // human-readable label for UI / generated docs
+}
+
+// ---------------------------------------------------------------------------
+// AdapterMetadata
+// ---------------------------------------------------------------------------
+
+// Adapter identity record — describes the adapter software, not the hardware.
+// Analogous to an OASF record: https://schema.oasf.outshift.com/objects/record
+//
+// name is the only sub-field that must be non-empty when metadata is present.
+message AdapterMetadata {
+  // [required within metadata] Human-readable adapter name.
+  // e.g. "IDQ ID Qube NIR FR Adapter"
+  string name        = 1;
+
+  // Adapter maintainers or owner organisation.
+  // e.g. ["cisco-eti"]
+  repeated string authors = 3;
+
+  // Where to find and deploy this adapter.
+  AdapterLocator locator = 4;
+
+  // When this capability definition was authored.
+  google.protobuf.Timestamp created_at = 5;
+
+  // Free-form extensibility — arbitrary key-value pairs.
+  // e.g. {"env": "lab", "tier": "simulation", "region": "us-west-2"}
+  map<string, string> annotations = 6;
+}
+
+// Where to find and deploy this adapter.
+message AdapterLocator {
+  // Container image including tag.
+  // e.g. "ghcr.io/cisco-eti/qentra-adapter-detector:1.2.3"
+  string docker_image = 1;
+
+  // Source repository URL.
+  // e.g. "https://github.com/cisco-eti/qentra-adapter-detector"
+  string source_repo  = 2;
+}

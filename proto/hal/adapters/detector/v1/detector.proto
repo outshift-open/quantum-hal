@@ -7,6 +7,7 @@ syntax = "proto3";
 package hal.adapters.detector.v1;
 
 import "hal/adapters/common/v1/common.proto";
+import "hal/adapters/common/v1/capability.proto";
 
 // ============================================================================
 // AdapterDetectorService — adapter for single-photon detector devices used
@@ -60,8 +61,37 @@ service AdapterDetectorService {
   // Static identity of the device.
   rpc GetProductInfo(GetProductInfoRequest) returns (GetProductInfoResponse);
 
-  // Discovers the device's configurable parameter space.
-  rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse);
+  // Discovers the device's capability space:
+  // hardware specifications (specs),
+  // SetConfig parameter constraints (configs),
+  // feature flags (features),
+  // fine-grained tuning parameters (tune), and
+  // software-triggerable actions (trigger).
+  // Callable before Initialize. See hal/adapters/common/v1/capability.proto.
+  //
+  // Non-normative capabilities.specs shape (APD detector):
+  //   {
+  //     "vendor":                "<vendor>",
+  //     "model":                 "<model>",
+  //     "detector_type":         "apd",
+  //     "wavelength_range_nm":   {"min": 900, "max": 1700},
+  //     "output_pulse_width_ns": 10,
+  //     "optical_coupling":      ["free_space", "mmf62.5"],
+  //     "operating_modes":       [{"name": "free_running"}]
+  //   }
+  // Non-normative capabilities.features entries:
+  //   []  // no discrete feature flags for this device type
+  // Non-normative capabilities.configs entries:
+  //   [
+  //     {"name": "efficiency_percent", "type": "number", "min": 10, "max": 25, "unit": "%"},
+  //     {"name": "deadtime_ns",        "type": "number", "min": 1000, "max": 50000, "unit": "ns"},
+  //     {"name": "output_format",      "type": "enum",   "values": ["tttr", "counter"]}
+  //   ]
+  // Non-normative capabilities.tune entries:
+  //   []  // no fine-grained tuning parameters for this device type
+  // Non-normative capabilities.trigger entries:
+  //   []  // no software-triggerable actions for this device type
+  rpc GetCapabilities(hal.adapters.common.v1.GetCapabilitiesRequest) returns (hal.adapters.common.v1.GetCapabilitiesResponse);
 
   // ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -142,30 +172,8 @@ message GetProductInfoResponse {
   string info_json        = 5;
 }
 
-message GetCapabilitiesRequest {
-  string product_id    = 1;
-  string resource_type = 2;
-  string config_json   = 3;
-}
-
-message GetCapabilitiesResponse {
-  string capabilities_version = 1;
-  // What the device can do — allowed ranges and options, not current values
-  // (current values are returned by GetConfig). Suggested shape (non-normative,
-  // based on APD behaviour; field names and structure differ for other detector
-  // types such as SNSPD, PMT, and TES):
-  //   {
-  //     "operating_modes":    ["gated", "free-running"],
-  //         // Supported detection modes; fixed by hardware model.
-  //     "efficiency_levels":  [10, 15, 20, 25, 30, 35],
-  //         // Discrete efficiency steps (%) accepted by SetConfig.
-  //     "deadtime_range_ns":  {"min": 100, "max": 80000, "step": 100},
-  //         // Deadtime bounds and resolution accepted by SetConfig.
-  //     "output_formats":     ["LVTTL", "NIM"]
-  //         // Output pulse formats selectable via SetConfig.
-  //   }
-  string capabilities_json    = 2;
-}
+// GetCapabilitiesRequest and GetCapabilitiesResponse are defined in:
+//   hal/adapters/common/v1/capability.proto
 
 message InitializeRequest {
   string product_id    = 1;

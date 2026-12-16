@@ -7,6 +7,7 @@ syntax = "proto3";
 package hal.adapters.qpu.v1;
 
 import "hal/adapters/common/v1/common.proto";
+import "hal/adapters/common/v1/capability.proto";
 
 // ============================================================================
 // AdapterQPUService — adapter for quantum processing units.
@@ -75,15 +76,45 @@ service AdapterQPUService {
   // SIMULATED / EMULATED QPU : populated from static config; serial_number empty, modality "emulator".
   rpc GetProductInfo(GetProductInfoRequest) returns (GetProductInfoResponse);
 
-  // What this QPU can execute: topology, native operations, timing
-  // constraints, feature flags, limits, accepted program formats.
+  // Discovers the device's capability space:
+  // hardware specifications (specs),
+  // SetConfig parameter constraints (configs),
+  // feature flags (features),
+  // fine-grained tuning parameters (tune), and
+  // software-triggerable actions (trigger).
+  // Callable before Initialize. See hal/adapters/common/v1/capability.proto.
   //
   // Adapter implementation notes (non-normative):
-  // MANAGED QPU    : fetched from the provider's backend descriptor endpoint.
-  // UNMANAGED QPU  : built from the adapter's local device model or the QPU driver's
-  //               device descriptor; may be refreshed after Initialize.
-  // SIMULATED / EMULATED QPU : served from static in-memory configuration.
-  rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse);
+  //   MANAGED QPU          : fetched from the provider's backend descriptor endpoint and mapped to this capability format by the adapter.
+  //   UNMANAGED QPU        : built from the adapter's local device model or the QPU
+  //                          driver's device descriptor; may be refreshed after Initialize.
+  //   SIMULATED / EMULATED : served from static in-memory configuration.
+  //
+  // Non-normative capabilities.specs shape (superconducting QPU):
+  //   {
+  //     "vendor":                "<vendor>",
+  //     "model":                 "<model>",
+  //     "modality":              "superconducting",
+  //     "qubit_count":           127,
+  //     "all_to_all_connectivity": false,
+  //     "max_shots":             100000,
+  //     "max_programs_per_job":  300
+  //   }
+  // Non-normative capabilities.features entries:
+  //   [
+  //     {"name": "mid_circuit_measurement", "type": "bool",        "enabled": true},
+  //     {"name": "program_formats",         "type": "string_list", "items": ["openqasm3", "qir-base"]}
+  //   ]
+  // Non-normative capabilities.configs entries:
+  //   [
+  //     {"name": "noise_model", "type": "enum", "values": ["ideal", "device", "custom"],
+  //      "default_value": "device", "description": "Noise model for simulation runs only"}
+  //   ]
+  // Non-normative capabilities.tune entries:
+  //   []  // no fine-grained tuning parameters exposed via this spec
+  // Non-normative capabilities.trigger entries:
+  //   []  // no software-triggerable actions for this device type
+  rpc GetCapabilities(hal.adapters.common.v1.GetCapabilitiesRequest) returns (hal.adapters.common.v1.GetCapabilitiesResponse);
 
   // Time-stamped snapshot of the device's calibration and noise data:
   // T1/T2 coherence times, gate error rates, readout (SPAM) errors,
@@ -444,66 +475,12 @@ message GetProductInfoResponse {
   string modality         = 6;
 }
 
-message GetCapabilitiesRequest {
-  string product_id    = 1;
-  // Optional query narrowing (all keys optional, non-normative):
-  //   {
-  //     "sections": ["topology","operations","timing","features",
-  //                  "limits","program_formats"],
-  //         // Which sections of the capabilities document to return.
-  //         // Omit to return all sections.
-  //     "detail":   "summary" | "full",
-  //         // "summary" returns counts/flags; "full" includes per-qubit detail.
-  //     "qubits":   [0, 1, 5]
-  //         // Filter topology/operations to these qubit indices only.
-  //   }
-  string config_json   = 2;
-  string resource_type = 3;
-}
-
-message GetCapabilitiesResponse {
-  // Program formats this QPU accepts in RunJob / ValidateProgram.
-  // Structured because the scheduler's most critical decision — "can this
-  // QPU run this program?" — depends on format matching.
-  // Examples: "openqasm3", "openqasm2", "qir-base", "native-json".
-  repeated string supported_program_formats = 1;
-  // Opaque token that identifies the capabilities snapshot returned in this
-  // response. Changes when the usable qubit set or supported operations
-  // change (e.g. a qubit is masked, firmware is updated).
-  string capabilities_version = 2;
-  // Full capabilities document. Recommended shape (non-normative):
-  //   {
-  //     "schema_version": "1",
-  //     "modality":       "trapped_ion",
-  //     "qubits": {
-  //       "count":        29,
-  //       "all_to_all":   true,
-  //       "coupling_map": []        // empty = all-to-all; [[0,1],[1,2]] = restricted
-  //     },
-  //     "operations": [
-  //       {"name": "h",   "num_qubits": 1},
-  //       {"name": "cx",  "num_qubits": 2},
-  //       {"name": "measure", "num_qubits": 1}
-  //     ],
-  //     "features": {
-  //       "mid_circuit_measurement": false,
-  //       "conditional_ops":         false,
-  //       "parametric_programs":     false,
-  //       "server_side_compilation": true
-  //     },
-  //     "limits": {
-  //       "max_shots":           1000000,
-  //       "max_programs_per_job": 1,
-  //       "max_circuit_depth":   null
-  //     },
-  //     "program_formats": [
-  //       {"format": "openqasm3", "version": "3.0"},
-  //       {"format": "openqasm2", "version": "2.0"}
-  //     ],
-  //     "vendor": {}
-  //   }
-  string capabilities_json = 3;
-}
+// GetCapabilitiesRequest and GetCapabilitiesResponse are defined in:
+//   hal/adapters/common/v1/capability.proto
+//
+// Note: supported_program_formats previously appeared as a top-level repeated field.
+// It is now carried as a CapabilitiesFeatureEntry with type="object_list" under
+// capabilities.features, keyed "program_formats".
 
 message GetCharacterizationsRequest {
   string product_id    = 1;
