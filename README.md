@@ -10,7 +10,7 @@ For the deeper look — how the controller, adapters, and physical devices fit t
 
 ## Proto spec at a glance
 
-Three device types are defined today. Each gets its own gRPC service and
+Six device types are defined today. Each gets its own gRPC service and
 its own independently-versioned package; a shared `common` package holds
 the request/response shapes every service reuses.
 
@@ -20,43 +20,54 @@ the request/response shapes every service reuses.
 | `hal.adapters.source.v1` | `AdapterSourceService` | Entangled-photon source |
 | `hal.adapters.switch.v1` | `AdapterSwitchService` | Optical switch |
 | `hal.adapters.timetagger.v1` | `AdapterTimeTaggerService` | Time-correlated single-photon counter |
+| `hal.adapters.detector.v1` | `AdapterDetectorService` | Single-photon detector |
+| `hal.adapters.qpu.v1` | `AdapterQPUService` | Quantum processing unit (managed, unmanaged, and simulated variants) |
+| `hal.adapters.timesync.v1` | `AdapterTimeSyncService` | Time-synchronization device (clock/GNSS) |
 
-All three services are built from the same RPC groups, in the same order —
-learn the shape once and all three read the same way. Where a device type
+All six services are built from the same RPC groups in the same order —
+learn the shape once and all six read the same way. Where a device type
 doesn't have an RPC, it's marked `—`; where its behavior diverges from the
 others, that's called out in the last column.
 
-| RPC | Source | Switch | Time Tagger | What it does |
-|---|---|---|---|---|
-| `HealthCheck` | ✓ | ✓ | ✓ | Adapter process liveness (no hardware access) |
-| `ResourceHealthCheck` | ✓ | ✓ | ✓ | Health of the physical device behind the adapter |
-| `GetProductInfo` | ✓ | ✓ | ✓ | Serial number, vendor, firmware/software version |
-| `Initialize` | ✓ — async, can take minutes; poll `GetStatus` | ✓ — sync, blocks (homing is fast) | ✓ — sync or immediate no-op | Bring the device up to its `READY` state |
-| `Deinitialize` | ✓ | ✓ | ✓ | Orderly shutdown back toward `IDLE` |
-| `GetStatus` | ✓ | ✓ | ✓ | Current lifecycle state + vendor-specific detail |
-| `SetConfig` | ✓ | ✓ | ✓ | Update operating config without a full re-init |
-| `AutoRecover` | ✓ — async | ✓ — sync | ✓ | Adapter's own remediation from `DEGRADED`/`FAULT` |
-| `Tune` | ✓ | ✓ | ✓ | One narrower, targeted fix instead of full recovery |
-| `StartEmission` / `StopEmission` | ✓ | — | — | Start/stop generating entangled pairs for a run |
-| `CommitConnection` / `ClearConnections` | — | ✓ | — | Set/tear down a signal path between ports |
-| `StartDataCollection` / `StopDataCollection` | — | — | ✓ | Start/stop recording detector-click data for a run |
-| `ExecuteCommand` | — | ✓ *(optional)* | — | Raw vendor passthrough command |
-| `TriggerEvent` | ✓ *(optional)* | ✓ *(optional)* | ✓ *(optional)* | Adapter-defined mid-task hook (fault injection, environmental perturbation, etc.) — `UNIMPLEMENTED` if the adapter has no such capability |
+| RPC | Source | Switch | Time Tagger | Detector | QPU | TimeSync | What it does |
+|---|---|---|---|---|---|---|---|
+| `HealthCheck` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Adapter process liveness (no hardware access) |
+| `ResourceHealthCheck` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Health of the physical device behind the adapter |
+| `GetProductInfo` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Serial number, vendor, firmware/software version |
+| `GetCapabilities` | — | — | — | ✓ | ✓ | ✓ | Discover what the device supports via its adapter. Callable before `Initialize`. |
+| `Initialize` | ✓ — async, can take minutes; poll `GetStatus` | ✓ — sync, blocks (homing is fast) | ✓ — sync or immediate no-op | ✓ | ✓ — async for unmanaged; fast for managed/simulated | ✓ | Bring the device up to its `READY` state |
+| `Deinitialize` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Orderly shutdown back toward `IDLE` |
+| `GetStatus` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Current lifecycle state + vendor-specific detail |
+| `GetConfig` | — | — | — | ✓ | — | ✓ | Read the current operating configuration |
+| `SetConfig` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Update operating config without a full re-init |
+| `AutoRecover` | ✓ — async | ✓ — sync | ✓ | ✓ | ✓ | ✓ | Adapter's own remediation from `DEGRADED`/`FAULT` |
+| `Tune` | ✓ | ✓ | ✓ | — | ✓ | ✓ | One narrower, targeted fix instead of full recovery |
+| `StartEmission` / `StopEmission` | ✓ | — | — | — | — | — | Start/stop generating entangled pairs for a run |
+| `CommitConnection` / `ClearConnections` | — | ✓ | — | — | — | — | Set/tear down a signal path between ports |
+| `StartDataCollection` / `StopDataCollection` | — | — | ✓ | — | — | — | Start/stop recording detector-click data for a run |
+| `ListMeasurementTypes` | — | — | ✓ | — | — | — | List supported measurement type IDs |
+| `ExecuteCommand` | — | ✓ *(optional)* | — | — | — | — | Raw vendor passthrough command |
+| `GetCharacterizations` | — | — | — | — | ✓ | — | Device topology, native gates, timing, and calibration data |
+| `ValidateProgram` / `RunJob` / `GetJobStatus` / `GetJobResult` / `CancelJob` | — | — | — | — | ✓ | — | Submit and manage quantum circuit execution |
+| `GetOffset` | — | — | — | — | — | ✓ | Query the current time-offset measurement |
+| `TriggerEvent` | ✓ *(optional)* | ✓ *(optional)* | ✓ *(optional)* | ✓ *(optional)* | ✓ *(optional)* | ✓ *(optional)* | Adapter-defined mid-task hook (fault injection, environmental perturbation, etc.) — `UNIMPLEMENTED` if the adapter has no such capability |
 
 Lifecycle states follow the same pattern in every service — `IDLE` →
 bring-up → `READY` → a device-specific "busy" state while a task is bound to
 it, with `DEGRADED`/`FAULT` as the two ways things go wrong:
 
-| State | Source (`SourceState`) | Switch (`SwitchState`) | Time Tagger (`TimeTaggerState`) |
-|---|---|---|---|
-| Idle | `SOURCE_STATE_IDLE` | `SWITCH_STATE_IDLE` | `TIME_TAGGER_STATE_IDLE` |
-| Initializing | `SOURCE_STATE_INITIALIZING` | `SWITCH_STATE_INITIALIZING` | `TIME_TAGGER_STATE_INITIALIZING` |
-| *(source only)* Locking | `SOURCE_STATE_LOCKING` | — | — |
-| Ready | `SOURCE_STATE_READY` | `SWITCH_STATE_READY` | `TIME_TAGGER_STATE_READY` |
-| Busy (bound to a run) | `SOURCE_STATE_EMITTING` | *(none — connection changes are near-instant)* | `TIME_TAGGER_STATE_COLLECTING` |
-| Degraded | `SOURCE_STATE_DEGRADED` | `SWITCH_STATE_DEGRADED` | `TIME_TAGGER_STATE_DEGRADED` |
-| Fault | `SOURCE_STATE_FAULT` | `SWITCH_STATE_FAULT` | `TIME_TAGGER_STATE_FAULT` |
-| Deinitializing | `SOURCE_STATE_DEINITIALIZING` | `SWITCH_STATE_DEINITIALIZING` | `TIME_TAGGER_STATE_DEINITIALIZING` |
+| State | Source (`SourceState`) | Switch (`SwitchState`) | Time Tagger (`TimeTaggerState`) | Detector (`DetectorState`) | QPU (`QPUState`) | TimeSync (`TimeSyncState`) |
+|---|---|---|---|---|---|---|
+| Idle | `SOURCE_STATE_IDLE` | `SWITCH_STATE_IDLE` | `TIME_TAGGER_STATE_IDLE` | `DETECTOR_STATE_IDLE` | `QPU_STATE_IDLE` | `TIME_SYNC_STATE_IDLE` |
+| Initializing | `SOURCE_STATE_INITIALIZING` | `SWITCH_STATE_INITIALIZING` | `TIME_TAGGER_STATE_INITIALIZING` | `DETECTOR_STATE_INITIALIZING` | `QPU_STATE_INITIALIZING` | `TIME_SYNC_STATE_INITIALIZING` |
+| *(source / timesync only)* Locking | `SOURCE_STATE_LOCKING` | — | — | — | — | `TIME_SYNC_STATE_LOCKING` |
+| *(qpu only)* Calibrating | — | — | — | — | `QPU_STATE_CALIBRATING` | — |
+| Ready | `SOURCE_STATE_READY` | `SWITCH_STATE_READY` | `TIME_TAGGER_STATE_READY` | `DETECTOR_STATE_READY` | `QPU_STATE_READY` | `TIME_SYNC_STATE_LOCKED` |
+| *(timesync only)* Holdover | — | — | — | — | — | `TIME_SYNC_STATE_HOLDOVER` |
+| Busy (bound to a run) | `SOURCE_STATE_EMITTING` | *(none — connection changes are near-instant)* | `TIME_TAGGER_STATE_COLLECTING` | *(none)* | `QPU_STATE_RUNNING` | *(none)* |
+| Degraded | `SOURCE_STATE_DEGRADED` | `SWITCH_STATE_DEGRADED` | `TIME_TAGGER_STATE_DEGRADED` | `DETECTOR_STATE_DEGRADED` | `QPU_STATE_DEGRADED` | `TIME_SYNC_STATE_DEGRADED` |
+| Fault | `SOURCE_STATE_FAULT` | `SWITCH_STATE_FAULT` | `TIME_TAGGER_STATE_FAULT` | `DETECTOR_STATE_FAULT` | `QPU_STATE_FAULT` | `TIME_SYNC_STATE_FAULT` |
+| Deinitializing | `SOURCE_STATE_DEINITIALIZING` | `SWITCH_STATE_DEINITIALIZING` | `TIME_TAGGER_STATE_DEINITIALIZING` | — | `QPU_STATE_DEINITIALIZING` | — |
 
 ### Conventions every integrator should know
 
@@ -87,9 +98,13 @@ proto/                                   # Proto source of truth
   buf.yaml                               # lint/breaking-change config
   hal/adapters/
     common/v1/common.proto               # shapes shared by every device type
+    common/v1/capability.proto           # GetCapabilities request/response shapes
     source/v1/source.proto               # AdapterSourceService
     switch/v1/switch.proto               # AdapterSwitchService
     timetagger/v1/timetagger.proto       # AdapterTimeTaggerService
+    detector/v1/detector.proto           # AdapterDetectorService
+    qpu/v1/qpu.proto                     # AdapterQPUService
+    timesync/v1/timesync.proto           # AdapterTimeSyncService
 sdk/
   README.md                              # per-language install commands
   go/                                     # generated Go SDK (own go.mod)
