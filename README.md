@@ -35,7 +35,7 @@ others, that's called out in the last column.
 | `ResourceHealthCheck` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Health of the physical device behind the adapter |
 | `GetProductInfo` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Serial number, vendor, firmware/software version |
 | `GetCapabilities` | — | — | — | ✓ | ✓ | ✓ | Discover what the device supports via its adapter. Callable before `Initialize`. |
-| `Initialize` | ✓ — async, can take minutes; poll `GetStatus` | ✓ — sync, blocks (homing is fast) | ✓ — sync or immediate no-op | ✓ | ✓ — async for unmanaged; fast for managed/simulated | ✓ | Bring the device up to its `READY` state |
+| `Initialize` | ✓ — async, can take minutes; poll `GetStatus` | ✓ — sync, blocks (homing is fast) | ✓ — sync or immediate no-op | ✓ | ✓ | ✓ | Bring the device up to its `READY` state |
 | `Deinitialize` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Orderly shutdown back toward `IDLE` |
 | `GetStatus` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Current lifecycle state + vendor-specific detail |
 | `GetConfig` | — | — | — | ✓ | — | ✓ | Read the current operating configuration |
@@ -46,11 +46,11 @@ others, that's called out in the last column.
 | `CommitConnection` / `ClearConnections` | — | ✓ | — | — | — | — | Set/tear down a signal path between ports |
 | `StartDataCollection` / `StopDataCollection` | — | — | ✓ | — | — | — | Start/stop recording detector-click data for a run |
 | `ListMeasurementTypes` | — | — | ✓ | — | — | — | List supported measurement type IDs |
-| `ExecuteCommand` | — | ✓ *(optional)* | — | — | — | — | Raw vendor passthrough command |
+| `ExecuteCommand` | — | ✓ | — | — | — | — | Raw vendor passthrough command |
 | `GetCharacterizations` | — | — | — | — | ✓ | — | Device topology, native gates, timing, and calibration data |
 | `ValidateProgram` / `RunJob` / `GetJobStatus` / `GetJobResult` / `CancelJob` | — | — | — | — | ✓ | — | Submit and manage quantum circuit execution |
 | `GetOffset` | — | — | — | — | — | ✓ | Query the current time-offset measurement |
-| `TriggerEvent` | ✓ *(optional)* | ✓ *(optional)* | ✓ *(optional)* | ✓ *(optional)* | ✓ *(optional)* | ✓ *(optional)* | Adapter-defined mid-task hook (fault injection, environmental perturbation, etc.) — `UNIMPLEMENTED` if the adapter has no such capability |
+| `TriggerEvent` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Adapter-defined mid-task hook (fault injection, environmental perturbation, etc.) — `UNIMPLEMENTED` if the adapter has no such capability |
 
 Lifecycle states follow the same pattern in every service — `IDLE` →
 bring-up → `READY` → a device-specific "busy" state while a task is bound to
@@ -98,7 +98,6 @@ proto/                                   # Proto source of truth
   buf.yaml                               # lint/breaking-change config
   hal/adapters/
     common/v1/common.proto               # shapes shared by every device type
-    common/v1/capability.proto           # GetCapabilities request/response shapes
     source/v1/source.proto               # AdapterSourceService
     switch/v1/switch.proto               # AdapterSwitchService
     timetagger/v1/timetagger.proto       # AdapterTimeTaggerService
