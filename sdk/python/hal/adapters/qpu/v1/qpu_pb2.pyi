@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from hal.adapters.common.v1 import common_pb2 as _common_pb2
+from hal.adapters.common.v1 import capability_pb2 as _capability_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from google.protobuf import descriptor as _descriptor
@@ -126,26 +127,6 @@ class GetProductInfoResponse(_message.Message):
     num_qubits: int
     modality: str
     def __init__(self, serial_number: _Optional[str] = ..., product_code: _Optional[str] = ..., software_version: _Optional[str] = ..., vendor: _Optional[str] = ..., num_qubits: _Optional[int] = ..., modality: _Optional[str] = ...) -> None: ...
-
-class GetCapabilitiesRequest(_message.Message):
-    __slots__ = ("product_id", "config_json", "resource_type")
-    PRODUCT_ID_FIELD_NUMBER: _ClassVar[int]
-    CONFIG_JSON_FIELD_NUMBER: _ClassVar[int]
-    RESOURCE_TYPE_FIELD_NUMBER: _ClassVar[int]
-    product_id: str
-    config_json: str
-    resource_type: str
-    def __init__(self, product_id: _Optional[str] = ..., config_json: _Optional[str] = ..., resource_type: _Optional[str] = ...) -> None: ...
-
-class GetCapabilitiesResponse(_message.Message):
-    __slots__ = ("supported_program_formats", "capabilities_version", "capabilities_json")
-    SUPPORTED_PROGRAM_FORMATS_FIELD_NUMBER: _ClassVar[int]
-    CAPABILITIES_VERSION_FIELD_NUMBER: _ClassVar[int]
-    CAPABILITIES_JSON_FIELD_NUMBER: _ClassVar[int]
-    supported_program_formats: _containers.RepeatedScalarFieldContainer[str]
-    capabilities_version: str
-    capabilities_json: str
-    def __init__(self, supported_program_formats: _Optional[_Iterable[str]] = ..., capabilities_version: _Optional[str] = ..., capabilities_json: _Optional[str] = ...) -> None: ...
 
 class GetCharacterizationsRequest(_message.Message):
     __slots__ = ("product_id", "config_json", "resource_type")

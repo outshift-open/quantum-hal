@@ -51,8 +51,8 @@ service AdapterSwitchService {
   //   []  // no fine-grained tuning parameters for this device type
   // Non-normative capabilities.trigger entries:
   //   [
-  //     {"name": "home", "type": "enum", "values": ["bar"],
-  //      "description": "Re-home the MEMS mirror to the bar port without a full Initialize"}
+  //     {"name": "home", "type": "event",
+  //      "description": "Re-home the MEMS mirror to the bar port without a full Initialize. payload_json: {\"port\": \"bar\"}"}
   //   ]
   rpc GetCapabilities(hal.adapters.common.v1.GetCapabilitiesRequest) returns (hal.adapters.common.v1.GetCapabilitiesResponse);
 

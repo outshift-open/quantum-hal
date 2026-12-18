@@ -7,6 +7,7 @@
 import grpc
 import warnings
 
+from hal.adapters.common.v1 import capability_pb2 as hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2
 from hal.adapters.common.v1 import common_pb2 as hal_dot_adapters_dot_common_dot_v1_dot_common__pb2
 from hal.adapters.detector.v1 import detector_pb2 as hal_dot_adapters_dot_detector_dot_v1_dot_detector__pb2
 
@@ -86,8 +87,8 @@ class AdapterDetectorServiceStub:
                 _registered_method=True)
         self.GetCapabilities = channel.unary_unary(
                 '/hal.adapters.detector.v1.AdapterDetectorService/GetCapabilities',
-                request_serializer=hal_dot_adapters_dot_detector_dot_v1_dot_detector__pb2.GetCapabilitiesRequest.SerializeToString,
-                response_deserializer=hal_dot_adapters_dot_detector_dot_v1_dot_detector__pb2.GetCapabilitiesResponse.FromString,
+                request_serializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.SerializeToString,
+                response_deserializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.FromString,
                 _registered_method=True)
         self.Initialize = channel.unary_unary(
                 '/hal.adapters.detector.v1.AdapterDetectorService/Initialize',
@@ -190,7 +191,36 @@ class AdapterDetectorServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def GetCapabilities(self, request, context):
-        """Discovers the device's configurable parameter space.
+        """Discovers the device's capability space:
+        hardware specifications (specs),
+        SetConfig parameter constraints (configs),
+        feature flags (features),
+        fine-grained tuning parameters (tune), and
+        software-triggerable actions (trigger).
+        Callable before Initialize. See hal/adapters/common/v1/capability.proto.
+
+        Non-normative capabilities.specs shape (APD detector):
+        {
+        "vendor":                "<vendor>",
+        "model":                 "<model>",
+        "detector_type":         "apd",
+        "wavelength_range_nm":   {"min": 900, "max": 1700},
+        "output_pulse_width_ns": 10,
+        "optical_coupling":      ["free_space", "mmf62.5"],
+        "operating_modes":       [{"name": "free_running"}]
+        }
+        Non-normative capabilities.features entries:
+        []  // no discrete feature flags for this device type
+        Non-normative capabilities.configs entries:
+        [
+        {"name": "efficiency_percent", "type": "number", "min": 10, "max": 25, "unit": "%"},
+        {"name": "deadtime_ns",        "type": "number", "min": 1000, "max": 50000, "unit": "ns"},
+        {"name": "output_format",      "type": "enum",   "values": ["tttr", "counter"]}
+        ]
+        Non-normative capabilities.tune entries:
+        []  // no fine-grained tuning parameters for this device type
+        Non-normative capabilities.trigger entries:
+        []  // no software-triggerable actions for this device type
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -275,8 +305,8 @@ def add_AdapterDetectorServiceServicer_to_server(servicer, server):
             ),
             'GetCapabilities': grpc.unary_unary_rpc_method_handler(
                     servicer.GetCapabilities,
-                    request_deserializer=hal_dot_adapters_dot_detector_dot_v1_dot_detector__pb2.GetCapabilitiesRequest.FromString,
-                    response_serializer=hal_dot_adapters_dot_detector_dot_v1_dot_detector__pb2.GetCapabilitiesResponse.SerializeToString,
+                    request_deserializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.FromString,
+                    response_serializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.SerializeToString,
             ),
             'Initialize': grpc.unary_unary_rpc_method_handler(
                     servicer.Initialize,
@@ -450,8 +480,8 @@ class AdapterDetectorService:
             request,
             target,
             '/hal.adapters.detector.v1.AdapterDetectorService/GetCapabilities',
-            hal_dot_adapters_dot_detector_dot_v1_dot_detector__pb2.GetCapabilitiesRequest.SerializeToString,
-            hal_dot_adapters_dot_detector_dot_v1_dot_detector__pb2.GetCapabilitiesResponse.FromString,
+            hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.SerializeToString,
+            hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.FromString,
             options,
             channel_credentials,
             insecure,

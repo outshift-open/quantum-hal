@@ -7,6 +7,7 @@
 import grpc
 import warnings
 
+from hal.adapters.common.v1 import capability_pb2 as hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2
 from hal.adapters.common.v1 import common_pb2 as hal_dot_adapters_dot_common_dot_v1_dot_common__pb2
 from hal.adapters.qpu.v1 import qpu_pb2 as hal_dot_adapters_dot_qpu_dot_v1_dot_qpu__pb2
 
@@ -87,8 +88,8 @@ class AdapterQPUServiceStub:
                 _registered_method=True)
         self.GetCapabilities = channel.unary_unary(
                 '/hal.adapters.qpu.v1.AdapterQPUService/GetCapabilities',
-                request_serializer=hal_dot_adapters_dot_qpu_dot_v1_dot_qpu__pb2.GetCapabilitiesRequest.SerializeToString,
-                response_deserializer=hal_dot_adapters_dot_qpu_dot_v1_dot_qpu__pb2.GetCapabilitiesResponse.FromString,
+                request_serializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.SerializeToString,
+                response_deserializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.FromString,
                 _registered_method=True)
         self.GetCharacterizations = channel.unary_unary(
                 '/hal.adapters.qpu.v1.AdapterQPUService/GetCharacterizations',
@@ -236,14 +237,44 @@ class AdapterQPUServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def GetCapabilities(self, request, context):
-        """What this QPU can execute: topology, native operations, timing
-        constraints, feature flags, limits, accepted program formats.
+        """Discovers the device's capability space:
+        hardware specifications (specs),
+        SetConfig parameter constraints (configs),
+        feature flags (features),
+        fine-grained tuning parameters (tune), and
+        software-triggerable actions (trigger).
+        Callable before Initialize. See hal/adapters/common/v1/capability.proto.
 
         Adapter implementation notes (non-normative):
-        MANAGED QPU    : fetched from the provider's backend descriptor endpoint.
-        UNMANAGED QPU  : built from the adapter's local device model or the QPU driver's
-        device descriptor; may be refreshed after Initialize.
-        SIMULATED / EMULATED QPU : served from static in-memory configuration.
+        MANAGED QPU          : fetched from the provider's backend descriptor endpoint and mapped to this capability format by the adapter.
+        UNMANAGED QPU        : built from the adapter's local device model or the QPU
+        driver's device descriptor; may be refreshed after Initialize.
+        SIMULATED / EMULATED : served from static in-memory configuration.
+
+        Non-normative capabilities.specs shape (superconducting QPU):
+        {
+        "vendor":                "<vendor>",
+        "model":                 "<model>",
+        "modality":              "superconducting",
+        "qubit_count":           127,
+        "all_to_all_connectivity": false,
+        "max_shots":             100000,
+        "max_programs_per_job":  300
+        }
+        Non-normative capabilities.features entries:
+        [
+        {"name": "mid_circuit_measurement", "type": "bool",        "enabled": true},
+        {"name": "program_formats",         "type": "string_list", "items": ["openqasm3", "qir-base"]}
+        ]
+        Non-normative capabilities.configs entries:
+        [
+        {"name": "noise_model", "type": "enum", "values": ["ideal", "device", "custom"],
+        "default_value": "device", "description": "Noise model for simulation runs only"}
+        ]
+        Non-normative capabilities.tune entries:
+        []  // no fine-grained tuning parameters exposed via this spec
+        Non-normative capabilities.trigger entries:
+        []  // no software-triggerable actions for this device type
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -485,8 +516,8 @@ def add_AdapterQPUServiceServicer_to_server(servicer, server):
             ),
             'GetCapabilities': grpc.unary_unary_rpc_method_handler(
                     servicer.GetCapabilities,
-                    request_deserializer=hal_dot_adapters_dot_qpu_dot_v1_dot_qpu__pb2.GetCapabilitiesRequest.FromString,
-                    response_serializer=hal_dot_adapters_dot_qpu_dot_v1_dot_qpu__pb2.GetCapabilitiesResponse.SerializeToString,
+                    request_deserializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.FromString,
+                    response_serializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.SerializeToString,
             ),
             'GetCharacterizations': grpc.unary_unary_rpc_method_handler(
                     servicer.GetCharacterizations,
@@ -691,8 +722,8 @@ class AdapterQPUService:
             request,
             target,
             '/hal.adapters.qpu.v1.AdapterQPUService/GetCapabilities',
-            hal_dot_adapters_dot_qpu_dot_v1_dot_qpu__pb2.GetCapabilitiesRequest.SerializeToString,
-            hal_dot_adapters_dot_qpu_dot_v1_dot_qpu__pb2.GetCapabilitiesResponse.FromString,
+            hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.SerializeToString,
+            hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.FromString,
             options,
             channel_credentials,
             insecure,

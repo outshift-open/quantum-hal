@@ -7,6 +7,7 @@
 import grpc
 import warnings
 
+from hal.adapters.common.v1 import capability_pb2 as hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2
 from hal.adapters.common.v1 import common_pb2 as hal_dot_adapters_dot_common_dot_v1_dot_common__pb2
 from hal.adapters.switch.v1 import switch_pb2 as hal_dot_adapters_dot_switch_dot_v1_dot_switch__pb2
 
@@ -54,6 +55,11 @@ class AdapterSwitchServiceStub:
                 '/hal.adapters.switch.v1.AdapterSwitchService/GetProductInfo',
                 request_serializer=hal_dot_adapters_dot_switch_dot_v1_dot_switch__pb2.GetProductInfoRequest.SerializeToString,
                 response_deserializer=hal_dot_adapters_dot_switch_dot_v1_dot_switch__pb2.GetProductInfoResponse.FromString,
+                _registered_method=True)
+        self.GetCapabilities = channel.unary_unary(
+                '/hal.adapters.switch.v1.AdapterSwitchService/GetCapabilities',
+                request_serializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.SerializeToString,
+                response_deserializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.FromString,
                 _registered_method=True)
         self.Initialize = channel.unary_unary(
                 '/hal.adapters.switch.v1.AdapterSwitchService/Initialize',
@@ -131,6 +137,41 @@ class AdapterSwitchServiceServicer:
         """Static identity of the hardware behind the adapter: serial number,
         vendor, firmware/software version, and the switch matrix size(s) it
         exposes.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetCapabilities(self, request, context):
+        """Discovers the device's capability space:
+        hardware specifications (specs),
+        SetConfig parameter constraints (configs),
+        feature flags (features),
+        fine-grained tuning parameters (tune), and
+        software-triggerable actions (trigger).
+        Callable before Initialize. See hal/adapters/common/v1/capability.proto.
+
+        Non-normative capabilities.specs shape (1×2 MEMS optical switch):
+        {
+        "vendor":                       "<vendor>",
+        "model":                        "<model>",
+        "port_count":                   2,
+        "matrix_size":                  [1, 2],
+        "switch_type":                  "mems",
+        "max_simultaneous_connections": 1,
+        "operating_modes": [{"name": "bar"}, {"name": "cross"}]
+        }
+        Non-normative capabilities.features entries:
+        []  // no discrete feature flags for this device type
+        Non-normative capabilities.configs entries:
+        [{"name": "routing_mode", "type": "enum", "values": ["bar", "cross"]}]
+        Non-normative capabilities.tune entries:
+        []  // no fine-grained tuning parameters for this device type
+        Non-normative capabilities.trigger entries:
+        [
+        {"name": "home", "type": "event",
+        "description": "Re-home the MEMS mirror to the bar port without a full Initialize. payload_json: {\"port\": \"bar\"}"}
+        ]
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -258,6 +299,11 @@ def add_AdapterSwitchServiceServicer_to_server(servicer, server):
                     servicer.GetProductInfo,
                     request_deserializer=hal_dot_adapters_dot_switch_dot_v1_dot_switch__pb2.GetProductInfoRequest.FromString,
                     response_serializer=hal_dot_adapters_dot_switch_dot_v1_dot_switch__pb2.GetProductInfoResponse.SerializeToString,
+            ),
+            'GetCapabilities': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetCapabilities,
+                    request_deserializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.FromString,
+                    response_serializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.SerializeToString,
             ),
             'Initialize': grpc.unary_unary_rpc_method_handler(
                     servicer.Initialize,
@@ -392,6 +438,33 @@ class AdapterSwitchService:
             '/hal.adapters.switch.v1.AdapterSwitchService/GetProductInfo',
             hal_dot_adapters_dot_switch_dot_v1_dot_switch__pb2.GetProductInfoRequest.SerializeToString,
             hal_dot_adapters_dot_switch_dot_v1_dot_switch__pb2.GetProductInfoResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetCapabilities(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/hal.adapters.switch.v1.AdapterSwitchService/GetCapabilities',
+            hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.SerializeToString,
+            hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.FromString,
             options,
             channel_credentials,
             insecure,

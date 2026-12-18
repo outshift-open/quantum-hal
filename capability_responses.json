@@ -1,0 +1,379 @@
+# IDQ Detector
+
+{
+  "capabilitiesVersion": "1",
+  "capabilities": {
+    "specs": {
+      "detector_type": "apd",
+      "model": "ID Qube NIR FR",
+      "operating_modes": [
+        {
+          "name": "free_running"
+        }
+      ],
+      "vendor": "ID Quantique"
+    }
+  },
+  "metadata": {
+    "name": "APD Detector Simulation Adapter",
+    "authors": [
+      "cisco-eti"
+    ]
+  }
+}
+
+# Swabian TimeTagger
+
+{
+  "capabilitiesVersion": "1",
+  "capabilities": {
+    "specs": {
+      "interface": "usb",
+      "model": "Time Tagger 20",
+      "vendor": "Swabian Instruments"
+    },
+    "features": [
+      {
+        "name": "measurement_types",
+        "type": "object_list",
+        "objects": [
+          {
+            "description": "Static mock with random coincidence rate",
+            "id": "coincidence_rate",
+            "name": "coincidence_rate"
+          },
+          {
+            "description": "Static mock with healthy fidelity only.",
+            "id": "fidelity",
+            "name": "fidelity"
+          },
+          {
+            "description": "Static mock with scheduled fidelity drift and drops only.",
+            "id": "fidelity_static_error",
+            "name": "fidelity"
+          },
+          {
+            "description": "Static mock with healthy total pair rate only.",
+            "id": "total_pair_rate",
+            "name": "total_pair_rate"
+          },
+          {
+            "description": "Static mock with scheduled total pair rate drift and drops only.",
+            "id": "total_pair_rate_static_error",
+            "name": "total_pair_rate"
+          },
+          {
+            "description": "Static mock with healthy total pair count only.",
+            "id": "total_pair_count",
+            "name": "total_pair_count"
+          },
+          {
+            "description": "Static mock with scheduled total pair count drift and drops only.",
+            "id": "total_pair_count_static_error",
+            "name": "total_pair_count"
+          },
+          {
+            "description": "Static mock alwaysreporting a packet error rate of 0.",
+            "id": "packet_error_rate",
+            "name": "packet_error_rate"
+          },
+          {
+            "description": "Static mock with healthy CAR only (90–95).",
+            "id": "car",
+            "name": "car"
+          },
+          {
+            "description": "Static mock alwaysreporting CAR in the 0–10 range.",
+            "id": "car_staerror",
+            "name": "car"
+          }
+        ],
+        "description": "Measurement type IDs accepted in StartDataCollection config_json.measurement_types"
+      }
+    ],
+    "trigger": [
+      {
+        "name": "eavesdropper",
+        "type": "event",
+        "description": "Enable eavesdropper simulation for the active run. Send as event_typein TriggerEventRequest; payload_json may be empty."
+      }
+    ]
+  },
+  "metadata": {
+    "name": "Swabian Time Tagger Simulation Adapter",
+    "authors": [
+      "cisco-eti"
+    ]
+  }
+}
+
+# Cisco Source
+
+{
+  "capabilitiesVersion": "1",
+  "capabilities": {
+    "specs": {
+      "source_technology": "algaas_mrr",
+      "vendor": "Cisco"
+    },
+    "configs": [
+      {
+        "name": "pump_power_mw",
+        "type": "number",
+        "unit": "mW",
+        "description": "Pump laser power applied during Initialize"
+      },
+      {
+        "name": "chip_temperature_c",
+        "type": "number",
+        "min": 18,
+        "max": 26,
+        "unit": "°C",
+        "description": "TEC setpoint for the AlGaAschip"
+      }
+    ]
+  },
+  "metadata": {
+    "name": "Cisco Source Simulation Adapter",
+    "authors": [
+      "cisco-eti"
+    ]
+  }
+}
+
+# Qunnect Source
+
+{
+  "capabilitiesVersion": "1",
+  "capabilities": {
+    "specs": {
+      "model": "QU-SOURCE",
+      "vendor": "Qunnect"
+    },
+    "configs": [
+      {
+        "name": "setpoint_temp_c",
+        "type": "number",
+        "unit": "°C",
+        "description": "Rb vapor cell temperature setpoint"
+      },
+      {
+        "name": "ta_current_a",
+        "type": "number",
+        "unit": "A",
+        "description": "Tapered amplifier drive current"
+      },
+      {
+        "name": "lcr_voltage_v",
+        "type": "number",
+        "unit": "V",
+        "description": "LCR phase voltage for Bell-state selection"
+      },
+      {
+        "name": "coupling_power_dbm",
+        "type": "number",
+        "unit": "dBm",
+        "description": "VOA coupling power setpoint"
+      },
+      {
+        "name": "pump_power_dbm",
+        "type": "number",
+        "unit": "dBm",
+        "description": "VOA pump power setpoint"
+      }
+    ]
+  },
+  "metadata": {
+    "name": "Qunnect Source Simulation Adapter",
+    "authors": [
+      "cisco-eti"
+    ]
+  }
+}
+
+# Polatis Switch
+
+{
+  "capabilitiesVersion": "1",
+  "capabilities": {
+    "specs": {
+      "switch_technology": "nxn_crossconnect",
+      "vendor": "Polatis"
+    },
+    "configs": [
+      {
+        "name": "port",
+        "type": "number",
+        "description": "Port number to configure"
+      },
+      {
+        "name": "status",
+        "type": "enum",
+        "values": [
+          "ENABLED",
+          "DISABLED"
+        ],
+        "description": "Port shutter state (shutter open/closed)"
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "description": "Human-readable port label"
+      }
+    ],
+    "tune": [
+      {
+        "name": "ports",
+        "type": "number",
+        "description": "Port numbers to apply attenuation to (pass as array in config_json: [int, ...])"
+      },
+      {
+        "name": "mode",
+        "type": "enum",
+        "values": [
+          "ABS",
+          "NONE",
+          "MAX"
+        ],
+        "description": "Attenuation mode (requires VOA-equipped switch)"
+      },
+      {
+        "name": "level",
+        "type": "number",
+        "unit": "dB",
+        "description": "Attenuation level; applies when mode=ABS"
+      }
+    ],
+    "trigger": [
+      {
+        "name": "fault",
+        "type": "event",
+        "description": "Acknowledge a fault notification. payload_json may be empty."
+      }
+    ]
+  },
+  "metadata": {
+    "name": "Polatis NxN Switch Simulation Adapter",
+    "authors": [
+      "cisco-eti"
+    ]
+  }
+}
+
+# OSW Switch (Thorlabs)
+
+{
+  "capabilitiesVersion": "1",
+  "capabilities": {
+    "specs": {
+      "switch_technology": "mems",
+      "vendor": "Thorlabs"
+    },
+    "features": [
+      {
+        "name": "routing_cases",
+        "type": "object_list",
+        "objects": [
+          { "routing_case": 1, "description": "Connect 1→3 and 2→4 (bar state)" },
+          { "routing_case": 2, "description": "Connect 1→4 and 2→3 (cross state)" },
+          { "routing_case": 3, "description": "No-op; returns current state without changing it" }
+        ],
+        "description": "Valid routing_case values for CommitConnection. Each object contains routing_case (integer) and description."
+      }
+    ],
+    "trigger": [
+      {
+        "name": "toggle",
+        "type": "event",
+        "description": "Toggle switch state between Bar and Cross. payload_json may be empty."
+      }
+    ]
+  },
+  "metadata": {
+    "name": "Thorlabs OSW Switch Simulation Adapter",
+    "authors": [
+      "cisco-eti"
+    ]
+  }
+}
+
+# JW Switch (Agiltron SW-DR-5)
+
+{
+  "capabilitiesVersion": "1",
+  "capabilities": {
+    "specs": {
+      "interface": "usb",
+      "model": "SW-DR-5",
+      "switch_technology": "mems",
+      "vendor": "Agiltron"
+    },
+    "features": [
+      {
+        "name": "routing_cases",
+        "type": "object_list",
+        "objects": [
+          { "routing_case": 1, "description": "Route common port to port_1 (default/power-on state)" },
+          { "routing_case": 2, "description": "Route common port to port_2" },
+          { "routing_case": 3, "description": "No-op; returns current state without changing it" }
+        ],
+        "description": "Valid routing_case values for CommitConnection. Each object contains routing_case (integer) and description."
+      }
+    ],
+    "trigger": [
+      {
+        "name": "toggle",
+        "type": "event",
+        "description": "Toggle switch state between PORT_1 and PORT_2. payload_json may be empty."
+      },
+      {
+        "name": "fault",
+        "type": "event",
+        "description": "Acknowledge a fault notification. payload_json may be empty."
+      }
+    ]
+  },
+  "metadata": {
+    "name": "Agiltron SW-DR-5 (JW) Switch Simulation Adapter",
+    "authors": [
+      "cisco-eti"
+    ]
+  }
+}
+
+# QSwitch (Cisco Universal Quantum Switch)
+
+{
+  "capabilitiesVersion": "1",
+  "capabilities": {
+    "specs": {
+      "chip_material": "tfln_sin",
+      "encodings": [
+        "polarization",
+        "path"
+      ],
+      "switch_technology": "photonic",
+      "vendor": "Cisco"
+    },
+    "features": [
+      {
+        "name": "routing_cases",
+        "type": "object_list",
+        "objects": [
+          { "routing_case": 1, "description": "Route to bar port (low voltages)" },
+          { "routing_case": 2, "description": "Route to cross port (high voltages)" }
+        ],
+        "description": "Valid routing_case values for CommitConnection. Each object contains routing_case (integer) and description."
+      }
+    ],
+    "configs": [],
+    "tune": [],
+    "trigger": []
+  },
+  "metadata": {
+    "name": "QSwitch Simulation Adapter",
+    "authors": [
+      "cisco-eti"
+    ]
+  }
+}

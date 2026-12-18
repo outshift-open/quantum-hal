@@ -151,6 +151,19 @@ message CapabilitiesConfigEntry {
   //     Example: {"name": "gating_enabled", "type": "bool",
   //               "default_value": "false"}
   //
+  //   type = "event"
+  //     Used in trigger entries only. The entry advertises a valid event_type
+  //     name for TriggerEventRequest; no payload_json value is required.
+  //     No constraint fields apply.
+  //     If the event does require a payload, describe its shape in description
+  //     as a JSON hint (e.g. 'payload_json: {"severity": "low"|"high"}').
+  //     Example (no payload):
+  //       {"name": "eavesdropper", "type": "event",
+  //        "description": "Enable eavesdropper simulation for the active run"}
+  //     Example (with payload hint in description):
+  //       {"name": "inject_fault", "type": "event",
+  //        "description": "Inject a fault. payload_json: {\"severity\": \"low\"|\"high\"}"}
+  //
   // type is required so the caller knows which constraint fields to read
   // and can validate the value before sending it in config_json.
   string type          = 2;

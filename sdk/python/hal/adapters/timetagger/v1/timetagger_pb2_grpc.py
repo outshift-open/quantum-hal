@@ -7,6 +7,7 @@
 import grpc
 import warnings
 
+from hal.adapters.common.v1 import capability_pb2 as hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2
 from hal.adapters.common.v1 import common_pb2 as hal_dot_adapters_dot_common_dot_v1_dot_common__pb2
 from hal.adapters.timetagger.v1 import timetagger_pb2 as hal_dot_adapters_dot_timetagger_dot_v1_dot_timetagger__pb2
 
@@ -54,6 +55,11 @@ class AdapterTimeTaggerServiceStub:
                 '/hal.adapters.timetagger.v1.AdapterTimeTaggerService/GetProductInfo',
                 request_serializer=hal_dot_adapters_dot_timetagger_dot_v1_dot_timetagger__pb2.GetProductInfoRequest.SerializeToString,
                 response_deserializer=hal_dot_adapters_dot_timetagger_dot_v1_dot_timetagger__pb2.GetProductInfoResponse.FromString,
+                _registered_method=True)
+        self.GetCapabilities = channel.unary_unary(
+                '/hal.adapters.timetagger.v1.AdapterTimeTaggerService/GetCapabilities',
+                request_serializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.SerializeToString,
+                response_deserializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.FromString,
                 _registered_method=True)
         self.ListMeasurementTypes = channel.unary_unary(
                 '/hal.adapters.timetagger.v1.AdapterTimeTaggerService/ListMeasurementTypes',
@@ -135,8 +141,52 @@ class AdapterTimeTaggerServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetCapabilities(self, request, context):
+        """Discovers the device's capability space:
+        hardware specifications (specs),
+        SetConfig parameter constraints (configs),
+        feature flags (features),
+        fine-grained tuning parameters (tune), and
+        software-triggerable actions (trigger).
+        Callable before Initialize. See hal/adapters/common/v1/capability.proto.
+
+        Non-normative capabilities.specs shape (USB time tagger):
+        {
+        "vendor":                        "<vendor>",
+        "model":                         "<model>",
+        "resolution_ps":                 {"min": 1, "typical": 34},
+        "channel_count":                 20,
+        "interface":                     "usb",
+        "max_count_rate_per_channel_hz": 100000000
+        }
+        Non-normative capabilities.features entries:
+        [{"name": "measurement_types", "type": "object_list",
+        "objects": [
+        {"id": "coincidence_rate", "name": "coincidence_rate", "description": "..."},
+        {"id": "fidelity",         "name": "fidelity",         "description": "..."}
+        ]}]
+        Non-normative capabilities.configs entries:
+        [
+        {"name": "coincidence_window_ps", "type": "number", "min": 0, "unit": "ps"},
+        {"name": "per_channel_delay_ps",  "type": "number",            "unit": "ps"}
+        ]
+        Non-normative capabilities.tune entries:
+        [
+        {"name": "channel_delay_ps", "type": "number", "unit": "ps",
+        "description": "Per-channel delay nudge applied without restarting a measurement"}
+        ]
+        Non-normative capabilities.trigger entries:
+        [{"name": "eavesdropper", "type": "event",
+        "description": "Enable eavesdropper simulation for the active run"}]
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def ListMeasurementTypes(self, request, context):
         """List of supported measurement types per device type.
+        Retained for backward compatibility; measurement types are also
+        available as capabilities.features["measurement_types"] in GetCapabilities.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -258,6 +308,11 @@ def add_AdapterTimeTaggerServiceServicer_to_server(servicer, server):
                     servicer.GetProductInfo,
                     request_deserializer=hal_dot_adapters_dot_timetagger_dot_v1_dot_timetagger__pb2.GetProductInfoRequest.FromString,
                     response_serializer=hal_dot_adapters_dot_timetagger_dot_v1_dot_timetagger__pb2.GetProductInfoResponse.SerializeToString,
+            ),
+            'GetCapabilities': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetCapabilities,
+                    request_deserializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.FromString,
+                    response_serializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.SerializeToString,
             ),
             'ListMeasurementTypes': grpc.unary_unary_rpc_method_handler(
                     servicer.ListMeasurementTypes,
@@ -392,6 +447,33 @@ class AdapterTimeTaggerService:
             '/hal.adapters.timetagger.v1.AdapterTimeTaggerService/GetProductInfo',
             hal_dot_adapters_dot_timetagger_dot_v1_dot_timetagger__pb2.GetProductInfoRequest.SerializeToString,
             hal_dot_adapters_dot_timetagger_dot_v1_dot_timetagger__pb2.GetProductInfoResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetCapabilities(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/hal.adapters.timetagger.v1.AdapterTimeTaggerService/GetCapabilities',
+            hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.SerializeToString,
+            hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.FromString,
             options,
             channel_credentials,
             insecure,

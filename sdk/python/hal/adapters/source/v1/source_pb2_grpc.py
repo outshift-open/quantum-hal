@@ -7,6 +7,7 @@
 import grpc
 import warnings
 
+from hal.adapters.common.v1 import capability_pb2 as hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2
 from hal.adapters.common.v1 import common_pb2 as hal_dot_adapters_dot_common_dot_v1_dot_common__pb2
 from hal.adapters.source.v1 import source_pb2 as hal_dot_adapters_dot_source_dot_v1_dot_source__pb2
 
@@ -54,6 +55,11 @@ class AdapterSourceServiceStub:
                 '/hal.adapters.source.v1.AdapterSourceService/GetProductInfo',
                 request_serializer=hal_dot_adapters_dot_source_dot_v1_dot_source__pb2.GetProductInfoRequest.SerializeToString,
                 response_deserializer=hal_dot_adapters_dot_source_dot_v1_dot_source__pb2.GetProductInfoResponse.FromString,
+                _registered_method=True)
+        self.GetCapabilities = channel.unary_unary(
+                '/hal.adapters.source.v1.AdapterSourceService/GetCapabilities',
+                request_serializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.SerializeToString,
+                response_deserializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.FromString,
                 _registered_method=True)
         self.Initialize = channel.unary_unary(
                 '/hal.adapters.source.v1.AdapterSourceService/Initialize',
@@ -125,6 +131,48 @@ class AdapterSourceServiceServicer:
     def GetProductInfo(self, request, context):
         """Static identity of the hardware behind the adapter: serial number,
         vendor, firmware/software version.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetCapabilities(self, request, context):
+        """Discovers the device's capability space:
+        hardware specifications (specs),
+        SetConfig parameter constraints (configs),
+        feature flags (features),
+        fine-grained tuning parameters (tune), and
+        software-triggerable actions (trigger).
+        Callable before Initialize. See hal/adapters/common/v1/capability.proto.
+
+        Non-normative capabilities.specs shape (photonic entanglement source):
+        {
+        "vendor":            "<vendor>",
+        "model":             "<model>",
+        "wavelength_nm":     1550,
+        "entanglement_type": "polarization",
+        "source_technology": "algaas_mrr"
+        }
+        Non-normative capabilities.features entries:
+        [
+        {"name": "entanglement_types", "type": "string_list",
+        "items": ["polarization"]}
+        ]
+        Non-normative capabilities.configs entries:
+        [
+        {"name": "pump_power_mw",   "type": "number", "min": 0,  "max": 100, "unit": "mW"},
+        {"name": "temp_setpoint_c", "type": "number", "min": 18, "max": 26,  "unit": "°C"}
+        ]
+        Non-normative capabilities.tune entries:
+        [
+        {"name": "pump_power_mw", "type": "number", "min": 0, "max": 100, "unit": "mW",
+        "description": "Fine pump-power nudge applied mid-emission without reinitializing"}
+        ]
+        Non-normative capabilities.trigger entries:
+        [
+        {"name": "relock", "type": "event",
+        "description": "Re-runs the resonance-lock sweep without a full Initialize. payload_json: {\"mode\": \"resonance\"}"}
+        ]
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -247,6 +295,11 @@ def add_AdapterSourceServiceServicer_to_server(servicer, server):
                     servicer.GetProductInfo,
                     request_deserializer=hal_dot_adapters_dot_source_dot_v1_dot_source__pb2.GetProductInfoRequest.FromString,
                     response_serializer=hal_dot_adapters_dot_source_dot_v1_dot_source__pb2.GetProductInfoResponse.SerializeToString,
+            ),
+            'GetCapabilities': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetCapabilities,
+                    request_deserializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.FromString,
+                    response_serializer=hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.SerializeToString,
             ),
             'Initialize': grpc.unary_unary_rpc_method_handler(
                     servicer.Initialize,
@@ -376,6 +429,33 @@ class AdapterSourceService:
             '/hal.adapters.source.v1.AdapterSourceService/GetProductInfo',
             hal_dot_adapters_dot_source_dot_v1_dot_source__pb2.GetProductInfoRequest.SerializeToString,
             hal_dot_adapters_dot_source_dot_v1_dot_source__pb2.GetProductInfoResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetCapabilities(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/hal.adapters.source.v1.AdapterSourceService/GetCapabilities',
+            hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesRequest.SerializeToString,
+            hal_dot_adapters_dot_common_dot_v1_dot_capability__pb2.GetCapabilitiesResponse.FromString,
             options,
             channel_credentials,
             insecure,

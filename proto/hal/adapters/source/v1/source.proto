@@ -57,8 +57,8 @@ service AdapterSourceService {
   //   ]
   // Non-normative capabilities.trigger entries:
   //   [
-  //     {"name": "relock", "type": "enum", "values": ["resonance"],
-  //      "description": "Re-runs the resonance-lock sweep without a full Initialize"}
+  //     {"name": "relock", "type": "event",
+  //      "description": "Re-runs the resonance-lock sweep without a full Initialize. payload_json: {\"mode\": \"resonance\"}"}
   //   ]
   rpc GetCapabilities(hal.adapters.common.v1.GetCapabilitiesRequest) returns (hal.adapters.common.v1.GetCapabilitiesResponse);
 

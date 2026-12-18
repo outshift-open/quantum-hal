@@ -42,8 +42,11 @@ service AdapterTimeTaggerService {
   //     "max_count_rate_per_channel_hz": 100000000
   //   }
   // Non-normative capabilities.features entries:
-  //   [{"name": "measurement_types", "type": "string_list",
-  //     "items": ["coincidence", "singles", "histogram", "autocorrelation"]}]
+  //   [{"name": "measurement_types", "type": "object_list",
+  //     "objects": [
+  //       {"id": "coincidence_rate", "name": "coincidence_rate", "description": "..."},
+  //       {"id": "fidelity",         "name": "fidelity",         "description": "..."}
+  //     ]}]
   // Non-normative capabilities.configs entries:
   //   [
   //     {"name": "coincidence_window_ps", "type": "number", "min": 0, "unit": "ps"},
@@ -55,7 +58,8 @@ service AdapterTimeTaggerService {
   //      "description": "Per-channel delay nudge applied without restarting a measurement"}
   //   ]
   // Non-normative capabilities.trigger entries:
-  //   []  // no software-triggerable actions for this device type
+  //   [{"name": "eavesdropper", "type": "event",
+  //     "description": "Enable eavesdropper simulation for the active run"}]
   rpc GetCapabilities(hal.adapters.common.v1.GetCapabilitiesRequest) returns (hal.adapters.common.v1.GetCapabilitiesResponse);
 
   // List of supported measurement types per device type.

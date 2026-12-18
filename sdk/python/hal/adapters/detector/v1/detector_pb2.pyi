@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from hal.adapters.common.v1 import common_pb2 as _common_pb2
+from hal.adapters.common.v1 import capability_pb2 as _capability_pb2
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
@@ -46,24 +47,6 @@ class GetProductInfoResponse(_message.Message):
     vendor: str
     info_json: str
     def __init__(self, serial_number: _Optional[str] = ..., product_code: _Optional[str] = ..., software_version: _Optional[str] = ..., vendor: _Optional[str] = ..., info_json: _Optional[str] = ...) -> None: ...
-
-class GetCapabilitiesRequest(_message.Message):
-    __slots__ = ("product_id", "resource_type", "config_json")
-    PRODUCT_ID_FIELD_NUMBER: _ClassVar[int]
-    RESOURCE_TYPE_FIELD_NUMBER: _ClassVar[int]
-    CONFIG_JSON_FIELD_NUMBER: _ClassVar[int]
-    product_id: str
-    resource_type: str
-    config_json: str
-    def __init__(self, product_id: _Optional[str] = ..., resource_type: _Optional[str] = ..., config_json: _Optional[str] = ...) -> None: ...
-
-class GetCapabilitiesResponse(_message.Message):
-    __slots__ = ("capabilities_version", "capabilities_json")
-    CAPABILITIES_VERSION_FIELD_NUMBER: _ClassVar[int]
-    CAPABILITIES_JSON_FIELD_NUMBER: _ClassVar[int]
-    capabilities_version: str
-    capabilities_json: str
-    def __init__(self, capabilities_version: _Optional[str] = ..., capabilities_json: _Optional[str] = ...) -> None: ...
 
 class InitializeRequest(_message.Message):
     __slots__ = ("product_id", "config_json", "resource_type")
