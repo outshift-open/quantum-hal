@@ -35,7 +35,7 @@ others, that's called out in the last column.
 | `ResourceHealthCheck` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Health of the physical device behind the adapter |
 | `GetProductInfo` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Serial number, vendor, firmware/software version |
 | `GetCapabilities` | — | — | — | ✓ | ✓ | ✓ | Discover what the device supports via its adapter. Callable before `Initialize`. |
-| `Initialize` | ✓ — async, can take minutes; poll `GetStatus` | ✓ — sync, blocks (homing is fast) | ✓ — sync or immediate no-op | ✓ | ✓ | ✓ | Bring the device up to its `READY` state |
+| `Initialize` | ✓ — async, can take minutes; poll `GetStatus` | ✓ — sync, blocks (homing is fast) | ✓ — sync or immediate no-op | ✓ — sync, waits for stabilization | ✓ — async; poll `GetStatus` | ✓ | Bring the device up to its `READY` state |
 | `Deinitialize` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Orderly shutdown back toward `IDLE` |
 | `GetStatus` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Current lifecycle state + vendor-specific detail |
 | `GetConfig` | — | — | — | ✓ | — | ✓ | Read the current operating configuration |
