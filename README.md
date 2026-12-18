@@ -29,28 +29,28 @@ learn the shape once and all six read the same way. Where a device type
 doesn't have an RPC, it's marked `—`; where its behavior diverges from the
 others, that's called out in the last column.
 
-| RPC | Source | Switch | Time Tagger | Detector | QPU | TimeSync | What it does |
-|---|---|---|---|---|---|---|---|
-| `HealthCheck` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Adapter process liveness (no hardware access) |
-| `ResourceHealthCheck` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Health of the physical device behind the adapter |
-| `GetProductInfo` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Serial number, vendor, firmware/software version |
-| `GetCapabilities` | — | — | — | ✓ | ✓ | ✓ | Discover what the device supports via its adapter. Callable before `Initialize`. |
-| `Initialize` | ✓ — async, can take minutes; poll `GetStatus` | ✓ — sync, blocks (homing is fast) | ✓ — sync or immediate no-op | ✓ — sync, waits for stabilization | ✓ — async; poll `GetStatus` | ✓ | Bring the device up to its `READY` state |
-| `Deinitialize` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Orderly shutdown back toward `IDLE` |
-| `GetStatus` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Current lifecycle state + vendor-specific detail |
-| `GetConfig` | — | — | — | ✓ | — | ✓ | Read the current operating configuration |
-| `SetConfig` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Update operating config without a full re-init |
-| `AutoRecover` | ✓ — async | ✓ — sync | ✓ | ✓ | ✓ | ✓ | Adapter's own remediation from `DEGRADED`/`FAULT` |
-| `Tune` | ✓ | ✓ | ✓ | — | ✓ | ✓ | One narrower, targeted fix instead of full recovery |
-| `StartEmission` / `StopEmission` | ✓ | — | — | — | — | — | Start/stop generating entangled pairs for a run |
-| `CommitConnection` / `ClearConnections` | — | ✓ | — | — | — | — | Set/tear down a signal path between ports |
-| `StartDataCollection` / `StopDataCollection` | — | — | ✓ | — | — | — | Start/stop recording detector-click data for a run |
-| `ListMeasurementTypes` | — | — | ✓ | — | — | — | List supported measurement type IDs |
-| `ExecuteCommand` | — | ✓ | — | — | — | — | Raw vendor passthrough command |
-| `GetCharacterizations` | — | — | — | — | ✓ | — | Device topology, native gates, timing, and calibration data |
-| `ValidateProgram` / `RunJob` / `GetJobStatus` / `GetJobResult` / `CancelJob` | — | — | — | — | ✓ | — | Submit and manage quantum circuit execution |
-| `GetOffset` | — | — | — | — | — | ✓ | Query the current time-offset measurement |
-| `TriggerEvent` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Adapter-defined mid-task hook (fault injection, environmental perturbation, etc.) — `UNIMPLEMENTED` if the adapter has no such capability |
+| RPC                                                                          | Source                                        | Switch                            | Time Tagger                 | Detector                          | QPU                              | TimeSync | What it does                                                                                                                              |
+| ---------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------- | --------------------------- | --------------------------------- | -------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `HealthCheck`                                                                | ✓                                             | ✓                                 | ✓                           | ✓                                 | ✓                                | ✓        | Adapter process liveness (no hardware access)                                                                                             |
+| `ResourceHealthCheck`                                                        | ✓                                             | ✓                                 | ✓                           | ✓                                 | ✓                                | ✓        | Health of the physical device behind the adapter                                                                                          |
+| `GetProductInfo`                                                             | ✓                                             | ✓                                 | ✓                           | ✓                                 | ✓                                | ✓        | Serial number, vendor, firmware/software version                                                                                          |
+| `GetCapabilities`                                                            | —                                             | —                                 | —                           | ✓                                 | ✓                                | ✓        | Discover what the device supports via its adapter. Callable before `Initialize`.                                                          |
+| `Initialize`                                                                 | ✓ — async, can take minutes; poll `GetStatus` | ✓ — sync, blocks (homing is fast) | ✓ — sync or immediate no-op | ✓ — sync, waits for stabilization | ✓ — sync/async; poll `GetStatus` | ✓        | Bring the device up to its `READY` state                                                                                                  |
+| `Deinitialize`                                                               | ✓                                             | ✓                                 | ✓                           | ✓                                 | ✓                                | ✓        | Orderly shutdown back toward `IDLE`                                                                                                       |
+| `GetStatus`                                                                  | ✓                                             | ✓                                 | ✓                           | ✓                                 | ✓                                | ✓        | Current lifecycle state + vendor-specific detail                                                                                          |
+| `GetConfig`                                                                  | —                                             | —                                 | —                           | ✓                                 | —                                | ✓        | Read the current operating configuration                                                                                                  |
+| `SetConfig`                                                                  | ✓                                             | ✓                                 | ✓                           | ✓                                 | ✓                                | ✓        | Update operating config without a full re-init                                                                                            |
+| `AutoRecover`                                                                | ✓ — async                                     | ✓ — sync                          | ✓                           | ✓                                 | ✓                                | ✓        | Adapter's own remediation from `DEGRADED`/`FAULT`                                                                                         |
+| `Tune`                                                                       | ✓                                             | ✓                                 | ✓                           | —                                 | ✓                                | ✓        | One narrower, targeted fix instead of full recovery                                                                                       |
+| `StartEmission` / `StopEmission`                                             | ✓                                             | —                                 | —                           | —                                 | —                                | —        | Start/stop generating entangled pairs for a run                                                                                           |
+| `CommitConnection` / `ClearConnections`                                      | —                                             | ✓                                 | —                           | —                                 | —                                | —        | Set/tear down a signal path between ports                                                                                                 |
+| `StartDataCollection` / `StopDataCollection`                                 | —                                             | —                                 | ✓                           | —                                 | —                                | —        | Start/stop recording detector-click data for a run                                                                                        |
+| `ListMeasurementTypes`                                                       | —                                             | —                                 | ✓                           | —                                 | —                                | —        | List supported measurement type IDs                                                                                                       |
+| `ExecuteCommand`                                                             | —                                             | ✓                                 | —                           | —                                 | —                                | —        | Raw vendor passthrough command                                                                                                            |
+| `GetCharacterizations`                                                       | —                                             | —                                 | —                           | —                                 | ✓                                | —        | Device topology, native gates, timing, and calibration data                                                                               |
+| `ValidateProgram` / `RunJob` / `GetJobStatus` / `GetJobResult` / `CancelJob` | —                                             | —                                 | —                           | —                                 | ✓                                | —        | Submit and manage quantum circuit execution                                                                                               |
+| `GetOffset`                                                                  | —                                             | —                                 | —                           | —                                 | —                                | ✓        | Query the current time-offset measurement                                                                                                 |
+| `TriggerEvent`                                                               | ✓                                             | ✓                                 | ✓                           | ✓                                 | ✓                                | ✓        | Adapter-defined mid-task hook (fault injection, environmental perturbation, etc.) — `UNIMPLEMENTED` if the adapter has no such capability |
 
 Lifecycle states follow the same pattern in every service — `IDLE` →
 bring-up → `READY` → a device-specific "busy" state while a task is bound to
@@ -71,21 +71,21 @@ it, with `DEGRADED`/`FAULT` as the two ways things go wrong:
 
 ### Conventions every integrator should know
 
-- **`resource_type` is an opaque string, not an enum.** The controller
-  registers which product types it has onboarded; your adapter sets this
-  field to whatever identifier the controller assigned your product.
-  Omitting it (or `product_id`) on a device-scoped request is rejected
-  with `INVALID_ARGUMENT` — neither is ever defaulted.
+- `**resource_type` is an opaque string, not an enum.** The controller
+registers which product types it has onboarded; your adapter sets this
+field to whatever identifier the controller assigned your product.
+Omitting it (or `product_id`) on a device-scoped request is rejected
+with `INVALID_ARGUMENT` — neither is ever defaulted.
 - **Vendor-specific data travels as JSON, not typed fields.**
-  `config_json`, `status_json`, `command_json`, `payload_json` are
-  deliberately opaque strings. This spec doesn't model per-vendor
-  parameters; your adapter defines and documents its own schema for them,
-  and the controller never interprets their contents.
+`config_json`, `status_json`, `command_json`, `payload_json` are
+deliberately opaque strings. This spec doesn't model per-vendor
+parameters; your adapter defines and documents its own schema for them,
+and the controller never interprets their contents.
 - **Fields and enum values, once shipped, don't move.** Retired fields get
-  `reserved`, not deleted-and-reused slots; enum values keep their
-  original numbers even after what they mean has evolved. A breaking
-  change to one device type gets a new version directory
-  (`proto/hal/adapters/<type>/v2/`), not an edit in place to `v1`.
+`reserved`, not deleted-and-reused slots; enum values keep their
+original numbers even after what they mean has evolved. A breaking
+change to one device type gets a new version directory
+(`proto/hal/adapters/<type>/v2/`), not an edit in place to `v1`.
 
 See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for the reasoning behind each of
 these, and for how `AutoRecover`/`Tune` and the async-vs-sync split on
@@ -181,12 +181,12 @@ walkthrough, a worked client example, exploring a running adapter with
 ## Further reading
 
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — how the controller, adapters,
-  and physical devices fit together; what each device type's hardware
-  does; and the reasoning behind the spec's design conventions.
+and physical devices fit together; what each device type's hardware
+does; and the reasoning behind the spec's design conventions.
 - [`INTEGRATION.md`](./INTEGRATION.md) — generating stubs, a worked
-  client example, and exploring a running adapter without writing code.
+client example, and exploring a running adapter without writing code.
 - [`CHANGELOG.md`](./CHANGELOG.md) — what's changed release to release,
-  and the versioning policy.
+and the versioning policy.
 
 ## License
 
